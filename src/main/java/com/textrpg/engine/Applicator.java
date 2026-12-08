@@ -16,8 +16,8 @@ public class Applicator {
         {
             switch (c.op())
             {
-                case "SET_ATTR" ->world.setEntityAttr(c.target(),c.key(),c.value());
-                default -> throw new IllegalArgumentException("unknown change"+c.op());
+                case Change.SET_ATTR ->world.setEntityAttr(c.target(),c.key(),c.value());
+                default -> throw new IllegalArgumentException("unknown change: "+c.op());
             }
         }
     }

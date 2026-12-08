@@ -1,0 +1,20 @@
+# 初始世界内容。
+#
+# 每个条目三个字段：
+#   prototype —— 原型键，表示"这是哪一类东西"。玩家靠它识别，将来接原型表也用它。
+#   name      —— 显示名。玩家输入的目标名按它匹配。
+#   attrs     —— 属性初值，可省略。
+#
+# 不写 id：id 由 World 按创建顺序分配。数据里写 id 会让内容和世界内部状态耦合。
+
+- prototype: player
+  name: 玩家
+  attrs:
+    strength: 6
+    hp: 20
+
+- prototype: goblin
+  name: 哥布林
+  attrs:
+    hp: 10
+    defense: 2

@@ -20,13 +20,13 @@ public class RuleTable
                             && ctx.caps().has("ATTACK");
                 },
                 ctx -> {
-                    int dmg = (int) ctx.caps().get("ATTACK").params().get("damage");
-                    Entity target = ctx.intent().target();
-                    int hp = target.attr("hp", 0);
-                    return new Effect("MODIFY_ATTR", Map.of(
+                    double dmg=((Number)ctx.caps().get("ATTACK").params().get("damage")).doubleValue();
+                    Entity target=ctx.intent().target();
+                    double hp=target.attr("hp",0.0);
+                    return new Effect(Effect.MODIFY_ATTR, Map.of(
                             "target", target,
                             "key", "hp",
-                            "value", hp - dmg
+                            "value", hp-dmg
                     ));
                 }
         );

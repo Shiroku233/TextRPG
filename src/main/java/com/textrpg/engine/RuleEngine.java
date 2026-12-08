@@ -19,25 +19,23 @@ public class RuleEngine {
 
     public RuleEngine(List<Rule> rules) { this.rules = rules; }
 
-    public List<Change> handle(World world, Intent intent) {
+    public HandleResult handle(World world, Intent intent) {
         // 0. 语法校验
         List<Rule> candidates = rules.stream()
                 .filter(r -> r.action.equals(intent.action()))
                 .toList();
         if (candidates.isEmpty()) {
-            System.out.println("Action无法理解: " + intent.action());
-            return List.of();
+            return HandleResult.unknownAction(intent.action());
         }
 
         // 1. 能力快照
         CapList caps = capModifier.modify(intent);
 
-        // 2. 打包 ctx + Inspect
+        // 2. 打包 ctx + Inspector
         Rule.Ctx ctx = new Rule.Ctx(world, intent, caps);
         List<Rule> passed = inspector.inspect(ctx, candidates);
         if (passed.isEmpty()) {
-            System.out.println("条件不满足");
-            return List.of();
+            return HandleResult.noCondition();
         }
 
         // 3. produce → resolution
@@ -48,7 +46,6 @@ public class RuleEngine {
         }
 
         // 4. 返回
-        return changes;
+        return HandleResult.ok(changes);
     }
 }
-

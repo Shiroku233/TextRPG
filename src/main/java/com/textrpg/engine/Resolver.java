@@ -10,8 +10,8 @@ public class Resolver {
     {
         return switch(effect.op())
         {
-            case "MODIFY_ATTR"->new Change(
-                    "SET_ATTR",
+            case Effect.MODIFY_ATTR->new Change(
+                    Change.SET_ATTR,
                     (Entity) effect.params().get("target"),
                     (String) effect.params().get("key"),
                     effect.params().get("value")
