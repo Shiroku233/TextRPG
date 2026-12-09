@@ -24,7 +24,7 @@ public final class WebMain {
     public static void main(String[] args) throws Exception {
         int port = (args.length > 0) ? Integer.parseInt(args[0]) : DEFAULT_PORT;
 
-        WebServer server = new WebServer(new Session());
+        WebServer server = new WebServer(new Session(true));
         try {
             server.start(port);
         } catch (BindException ex) {

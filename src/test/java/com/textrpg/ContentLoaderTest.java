@@ -29,7 +29,9 @@ class ContentLoaderTest {
 
         List<Entity> goblins = world.findByPrototype("goblin");
         assertEquals(1, goblins.size());
-        assertEquals("哥布林", goblins.get(0).name());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                goblins.get(0).name().startsWith("哥布林"),
+                "名字带 id 后缀是 W3 的约定：" + goblins.get(0).name());
         assertEquals(10.0, goblins.get(0).attr("hp", 0.0), 1e-9);
         assertEquals(2.0, goblins.get(0).attr("defense", 0.0), 1e-9);
     }
@@ -39,7 +41,8 @@ class ContentLoaderTest {
         World world = new World();
         ContentLoader.loadEntities(world, TEST_ENTITIES);
 
-        assertEquals("测试玩家", world.findByPrototype("player").get(0).name(),
+        org.junit.jupiter.api.Assertions.assertTrue(
+                world.findByPrototype("player").get(0).name().startsWith("测试玩家"),
                 "玩家应当靠 prototype 找，而不是显示名");
     }
 

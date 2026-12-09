@@ -17,8 +17,11 @@ import java.util.Map;
  *
  * @param at 所在空间的显示名；为空表示"不在任何地方"（世界里的孤儿实体）。
  *           允许引用文件里后面才定义的实体，加载器分两趟解析。
+ * @param x  格坐标，仅当所在空间有网格时需要
+ * @param y  同上
  */
-public record EntitySpec(String prototype, String name, String at, Map<String, Object> attrs) {
+public record EntitySpec(String prototype, String name, String at,
+                         Integer x, Integer y, Map<String, Object> attrs) {
 
     public EntitySpec {
         // YAML 省略 attrs 时 Jackson 传 null，这里兜底成空表。

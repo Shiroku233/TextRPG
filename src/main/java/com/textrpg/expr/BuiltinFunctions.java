@@ -1,6 +1,7 @@
 package com.textrpg.expr;
 
 import com.textrpg.capability.Capability;
+import com.textrpg.component.Cell;
 import com.textrpg.component.Entity;
 
 import java.util.List;
@@ -22,6 +23,15 @@ import java.util.Optional;
  *   <li>{@code capParam(e, key, param)} —— 取能力参数</li>
  *   <li>{@code min(a, b)} / {@code max(a, b)} / {@code clamp(v, lo, hi)}</li>
  *   <li>{@code location(e)} —— 实体所在的空间；不在任何地方时为 null</li>
+ *   <li>{@code arg('name')} —— Intent 里的字面参数；没有则为 null</li>
+ *   <li>{@code gridWidth(space)} / {@code gridHeight(space)} —— 网格边长；不是网格时 -1</li>
+ *   <li>{@code rollInt(lo, hi)} —— [lo, hi] 闭区间随机整数</li>
+ *   <li>{@code cellX(e)} / {@code cellY(e)} —— 格坐标；没有坐标时为 -1</li>
+ *   <li>{@code distance(a, b)} —— 切比雪夫距离；不可比时为 -1</li>
+ *   <li>{@code samePlace(a, b)} —— 是否处在同一个空间</li>
+ *   <li>{@code contains(a, b)} —— b 是否直接被 a 装着</li>
+ *   <li>{@code countSlot(e, slot)} —— 某个槽里有几件（手按件数限量）</li>
+ *   <li>{@code slotMass(e, slot)} —— 某个槽里东西的总质量（背包按重量限量）</li>
  *   <li>{@code roll()} —— [0,1) 随机数</li>
  * </ul>
  */
@@ -47,9 +57,36 @@ public final class BuiltinFunctions {
                 Entity entity = Values.entity(args.get(0), name);
                 yield (entity == null) ? null : ctx.world().locationOf(entity).orElse(null);
             }
+            case "arg" -> {
+                arity(name, args, 1, 1);
+                yield ctx.intent().arg(Values.str(args.get(0), name));
+            }
+            case "gridWidth" -> gridSize(name, args, ctx, true);
+            case "gridHeight" -> gridSize(name, args, ctx, false);
+            case "cellX" -> cellCoordinate(name, args, ctx, true);
+            case "cellY" -> cellCoordinate(name, args, ctx, false);
+            case "distance" -> {
+                arity(name, args, 2, 2);
+                yield ctx.world().distance(
+                        Values.entity(args.get(0), name),
+                        Values.entity(args.get(1), name));
+            }
+            case "samePlace" -> samePlace(name, args, ctx);
+            case "contains" -> contains(name, args, ctx);
+            case "countSlot" -> countSlot(name, args, ctx);
+            case "slotMass" -> slotMass(name, args, ctx);
             case "roll" -> {
                 arity(name, args, 0, 0);
                 yield ctx.random().nextDouble();
+            }
+            case "rollInt" -> {
+                arity(name, args, 2, 2);
+                int lo = (int) Values.num(args.get(0), name);
+                int hi = (int) Values.num(args.get(1), name);
+                if (hi < lo) {
+                    throw new ExprException("rollInt 的上界 " + hi + " 小于下界 " + lo, 0);
+                }
+                yield (double) (lo + ctx.random().nextInt(hi - lo + 1));
             }
             default -> throw new ExprException("未知函数: " + name + "（可用函数见 BuiltinFunctions）", 0);
         };
@@ -100,6 +137,77 @@ public final class BuiltinFunctions {
         double lo = Values.num(args.get(1), "clamp");
         double hi = Values.num(args.get(2), "clamp");
         return Math.max(lo, Math.min(hi, v));
+    }
+
+    /** 格坐标；没有坐标时返回 -1。 */
+    private static Object cellCoordinate(String name, List<Object> args, EvalContext ctx, boolean xAxis) {
+        arity(name, args, 1, 1);
+        Entity entity = Values.entity(args.get(0), name);
+        if (entity == null) return -1;
+
+        Cell cell = ctx.world().cellOf(entity).orElse(null);
+        if (cell == null) return -1;
+        return xAxis ? cell.x() : cell.y();
+    }
+
+    /** 空间的网格边长；不是网格空间时返回 -1。 */
+    private static Object gridSize(String name, List<Object> args, EvalContext ctx, boolean width) {
+        arity(name, args, 1, 1);
+        Entity space = Values.entity(args.get(0), name);
+        if (space == null || !ctx.world().hasGrid(space)) return -1;
+        return width ? ctx.world().gridWidth(space) : ctx.world().gridHeight(space);
+    }
+
+    private static Object samePlace(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity a = Values.entity(args.get(0), name);
+        Entity b = Values.entity(args.get(1), name);
+        if (a == null || b == null) return Boolean.FALSE;
+
+        Optional<Entity> spaceA = ctx.world().locationOf(a);
+        Optional<Entity> spaceB = ctx.world().locationOf(b);
+        return spaceA.isPresent() && spaceB.isPresent()
+                && spaceA.get().id() == spaceB.get().id();
+    }
+
+    /** {@code contains(container, inner)}：inner 是不是直接被 container 装着。 */
+    private static Object contains(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity container = Values.entity(args.get(0), name);
+        Entity inner = Values.entity(args.get(1), name);
+        if (container == null || inner == null) return Boolean.FALSE;
+
+        return ctx.world().locationOf(inner)
+                .map(location -> location.id() == container.id())
+                .orElse(Boolean.FALSE);
+    }
+
+    /** {@code countSlot(e, slot)}：e 身上某个槽里有几件东西。手按件数限量。 */
+    private static Object countSlot(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity entity = Values.entity(args.get(0), name);
+        String slot = Values.str(args.get(1), name);
+        if (entity == null) return 0.0;
+
+        long count = ctx.world().contents(entity).stream()
+                .filter(item -> slot.equals(item.attr("slot")))
+                .count();
+        return (double) count;
+    }
+
+    /** {@code slotMass(e, slot)}：e 身上某个槽里东西的总质量。背包按重量限量。 */
+    private static Object slotMass(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity entity = Values.entity(args.get(0), name);
+        String slot = Values.str(args.get(1), name);
+        if (entity == null) return 0.0;
+
+        double total = 0.0;
+        for (Entity item : ctx.world().contents(entity)) {
+            if (!slot.equals(item.attr("slot"))) continue;
+            total += Math.max(0.0, item.attr("mass", 0.0));
+        }
+        return total;
     }
 
     /** 校验参数个数；不合法直接抛。 */

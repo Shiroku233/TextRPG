@@ -1,5 +1,6 @@
 package com.textrpg.engine;
 
+import com.textrpg.component.Cell;
 import com.textrpg.component.Change;
 import com.textrpg.component.Entity;
 
@@ -33,8 +34,20 @@ public final class ChangeRenderer {
                         "创建了 " + c.name() + "（" + c.prototype() + "）");
 
                 case Change.Move c -> lines.add(
-                        label(c.target()) + " → "
-                                + (c.destination() == null ? "不在任何地方" : c.destination().name()));
+                        label(c.target()) + " → " + describe(c.destination(), c.cell()));
+
+                case Change.SetName c -> lines.add(
+                        "改名为 " + c.baseName() + "#" + c.target().id());
+
+                case Change.Narrate c -> lines.add(c.text());
+
+                case Change.StatusAdd c -> lines.add(
+                        label(c.target()) + "." + c.status() + " = true（" + c.seconds() + " 秒后结束）");
+
+                case Change.StatusRemove c -> lines.add(
+                        label(c.target()) + "." + c.status() + " 结束");
+
+                case Change.Destroy c -> lines.add(label(c.target()) + " 消失了");
             }
         }
         return lines;
@@ -42,6 +55,13 @@ public final class ChangeRenderer {
 
     private static String label(Entity entity) {
         return entity == null ? "?" : entity.name();
+    }
+
+    /** 目的地：空间名 +（如果有网格）格坐标。 */
+    private static String describe(Entity destination, Cell cell) {
+        if (destination == null) return "不在任何地方";
+        if (cell == null) return destination.name();
+        return destination.name() + " (" + cell.x() + "," + cell.y() + ")";
     }
 
     private static String signed(Object value) {

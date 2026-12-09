@@ -12,7 +12,7 @@ public class Game
 {
     public void run()
     {
-        Session session = new Session();
+        Session session = new Session(true);
 
         Scanner sc = new Scanner(System.in);
         System.out.println(session.help());

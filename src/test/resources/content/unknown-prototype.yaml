@@ -1,0 +1,7 @@
+# 夹具：引用了一个没登记在原型表里的 prototype。
+# 加载时应当报"没有登记在原型表里"，而不是静默地缺少属性。
+- prototype: item/unknown
+  name: 神秘物体
+  at: 空地
+  x: 1
+  y: 1

@@ -1,0 +1,37 @@
+# 火：点燃与熄灭。
+#
+# 火是一个**限时状态**（burning），落地为 burning + burning_until 两个属性，
+# 到期后由 Session 自动清理（见 docs/09 §4.3）。
+#
+# 公共约定见 index.yaml。
+
+# 点燃：目标是可燃物，且够得着（或者就握在手里）。
+# IGNITABLE 由 capabilities/core.yaml 从 ignition_point 属性推导出来 ——
+# 规则问的是"可不可燃"，不是"燃点是多少"。
+- id: fire.ignite
+  action: ignite
+  when: "hasCap($target, 'IGNITABLE')
+         and ((distance($actor, $target) >= 0 
+         and distance($actor, $target) <= 1)
+         or contains($actor, $target))"
+  effects:
+    - op: NARRATE
+      text: 点着了
+    - op: STATUS_ADD
+      target: "= $target"
+      status: burning
+      duration: 600
+
+# 熄灭：吹灭、浇水都走这一条。手动熄灭与自动到期最终都落到 StatusRemove。
+- id: fire.extinguish
+  action: extinguish
+  when: "hasAttr($target, 'burning')
+         and ((distance($actor, $target) >= 0 
+         and distance($actor, $target) <= 1)
+         or contains($actor, $target))"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $target"
+      status: burning
+    - op: NARRATE
+      text: 熄灭了

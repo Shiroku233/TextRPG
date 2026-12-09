@@ -1,106 +1,35 @@
-# 战斗与物品法则。
+# 战斗：伤害结算。
 #
-# 语法约定：
-#   when    —— 布尔表达式（语法位置决定，不需要前缀）
-#   effects —— 效果模板。参数里：
-#               字符串以 "=" 开头 → 表达式
-#               其它字符串        → 字面量
-#               数字              → 字面量
-#               嵌套 map          → 逐字段按上述规则处理
+# 两条规则叠加：基础伤害（力量减防御）+ 锋利加成（手持锐器）。
+# 它们互不覆盖，靠的是 ATTR_ADD（增量）而不是 MODIFY_ATTR（赋值）。
 #
-# 第 4 批起：并列的伤害来源用 ATTR_ADD（增量，可交换），不再用绝对值覆盖。
-# 第 5 批起：ENT_CREATE 可以造出新实体。
+# 公共约定（表达式语法、距离的 -1、文件索引）见 index.yaml。
 
 # 基础伤害：力量减目标防御，最低为 0。
-#
-# 减伤写在同一条表达式里，不拆成独立规则 —— 拆出去会变成"伤害 2、防御 5 时反而加血"。
-# 详见规则语言规范 §13.1。
+# 减伤写在同一条表达式里，不拆成独立规则（见规范 §13.1）。
 - id: combat.strike.base
   action: attack
-  when: "hasAttr($target, 'hp') and hasCap($actor, 'ATTACK')"
+  when: "hasAttr($target, 'hp') 
+         and hasCap($actor, 'ATTACK')
+         and distance($actor, $target) >= 0 
+         and distance($actor, $target) <= 1"
   effects:
     - op: ATTR_ADD
       target: "= $target"
       key: hp
       value: "= 0.0 - max(0.0, capParam($actor, 'ATTACK', 'damage') - attr($target, 'defense', 0.0))"
 
-# 锋利物品加成：$item 为 null 时 hasCap 返回 false，这条不触发。
+# 锋利物品加成：必须握在手里才算数。
+# 单独一条规则，所以会单独输出一行"锋利加成" —— 让玩家知道这一下为什么更疼。
 - id: combat.strike.edge
   action: attack
-  when: "hasCap($item, 'EDGE') and hasAttr($target, 'hp')"
+  when: "hasCap($item, 'EDGE') and hasAttr($target, 'hp')
+         and contains($actor, $item)
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1"
   effects:
+    - op: NARRATE
+      text: 锋利加成
     - op: ATTR_ADD
       target: "= $target"
       key: hp
       value: "= 0.0 - capParam($item, 'EDGE', 'damage') * 0.5"
-
-# 注意：这里没有"防御减伤"规则。
-#
-# 减伤依赖攻击值，属于同一次计算，不该拆成独立的加法规则 ——
-# 拆出去会变成"伤害 2、防御 5 时反而加血"。
-# 正确做法是把减伤并进基础伤害的表达式：
-#
-#   value: "= 0.0 - max(0.0, capParam($actor,'ATTACK','damage') - attr($target,'defense',0.0))"
-#
-# 详见规则语言规范 §13.1。
-
-# ---------------------------------------------------------------------------
-# 物品操作：折断 / 点燃
-# 这两个动作不需要改 Java —— Game 把输入的第一个词直接当 action。
-# 输入：break 木棍 / ignite 木棍
-# ---------------------------------------------------------------------------
-
-# 折断：原物质量减半并标记 broken，同时产生第二段。
-# derivedFrom 先继承原木棍的全部属性（toughness、ignition_point……），
-# 再按 attrs 覆盖差异 —— 这样以后给木棍加属性，这里不用跟着改。
-- id: item.break
-  action: break
-  when: "hasAttr($target, 'toughness')"
-  effects:
-    - op: ENT_CREATE
-      prototype: item/stick
-      name: 断木棍
-      derivedFrom: "= $target"
-      attrs:
-        mass: "= attr($target, 'mass', 0.0) * 0.5"
-        sharpness: 1
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: mass
-      value: "= attr($target, 'mass', 0.0) * 0.5"
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: broken
-      value: true
-
-# 拿起：把东西挂到玩家身上。暂时不区分"手上"和"背包"（槽位是后面的活）。
-- id: item.take
-  action: take
-  when: "hasAttr($target, 'mass')"
-  effects:
-    - op: MOVE
-      target: "= $target"
-      to: "= $actor"
-
-# 放下：移到玩家所在的空间。玩家不在任何地方时 location 为 null，物品会被摘下来。
-- id: item.drop
-  action: drop
-  when: "hasAttr($target, 'mass')"
-  effects:
-    - op: MOVE
-      target: "= $target"
-      to: "= location($actor)"
-
-# 点燃：目标是可燃物。
-# IGNITABLE 由 capabilities/core.yaml 从 ignition_point 属性推导出来 ——
-# 这里终于可以直接问能力，而不是退回去判断属性。
-# ⚠️ 没有"附近有火源"的判断（I-6），点燃后也没有燃烧演化（I-7），
-#    所以 burning 目前是一个没人读的惰性标记。
-- id: fire.ignite
-  action: ignite
-  when: "hasCap($target, 'IGNITABLE')"
-  effects:
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: burning
-      value: true

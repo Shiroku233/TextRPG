@@ -1,0 +1,36 @@
+# AI 决策表：每个原型"想做什么"。
+#
+# 这就是决策层：它只产出 Intent（做什么、对谁），**不负责效果**。
+# 效果永远在 rules/ 里 —— 哥布林打你和打哥布林走同一条 combat.strike.base。
+#
+# 字段：
+#   prototype  原型键（必须与 prototypes.yaml 一致）
+#   goals      从上往下，第一条成立的执行
+#     when     布尔表达式；$actor 是这个生物，$target 是下面解析出的目标
+#     action   产出 Intent 的动词，必须已登记在 actions.yaml
+#     target   nearest = 视野内最近的敌对；none = 不指定目标
+#
+# ⚠️ target 可能为 null：判断距离前必须先写 `$target != null`。
+#    distance 对"不可比"返回 -1，而 -1 <= 1 为真。
+
+- prototype: goblin
+  goals:
+    - when: "$target != null
+             and distance($actor, $target) >= 0
+             and distance($actor, $target) <= 1"
+      action: attack
+      target: nearest
+    - when: "true"
+      action: wander
+      target: none
+
+# 史莱姆视野只有 1，基本只会乱走
+- prototype: slime
+  goals:
+    - when: "$target != null 
+             and distance($actor, $target) <= 1"
+      action: attack
+      target: nearest
+    - when: "true"
+      action: wander
+      target: none

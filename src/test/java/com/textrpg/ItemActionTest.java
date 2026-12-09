@@ -25,20 +25,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ItemActionTest {
 
     private static World world() {
-        World world = new World();
+        World world = TestWorld.room();
 
         Entity player = world.createEntity("玩家", "player");
         player.setAttr("strength", 6);
+        TestWorld.place(world, player, 3, 4);
 
         Entity stick = world.createEntity("木棍", "item/stick");
         stick.setAttr("mass", 0.3);
         stick.setAttr("toughness", 4);
         stick.setAttr("ignition_point", 300);
         stick.setAttr("sharpness", 0);
+        TestWorld.place(world, stick, 3, 5);
 
         Entity goblin = world.createEntity("哥布林", "goblin");
         goblin.setAttr("hp", 10);
         goblin.setAttr("defense", 2);
+        TestWorld.place(world, goblin, 4, 4);
 
         return world;
     }
@@ -51,7 +54,8 @@ class ItemActionTest {
         Entity player = byName(world, "玩家");
         Entity target = byName(world, targetName);
 
-        RuleEngine engine = new RuleEngine(RuleLoader.load("/rules/combat.yaml"));
+        // 规则拆成了多个文件，必须走索引加载，否则拿不到 break/ignite
+        RuleEngine engine = new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"));
         HandleResult result = engine.handle(world, new Intent(player, null, action, target));
         new Applicator(world).apply(result.changes());
         return result;

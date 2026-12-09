@@ -1,5 +1,6 @@
 package com.textrpg.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.textrpg.game.Session;
@@ -29,6 +30,9 @@ import java.util.concurrent.Executors;
 public final class WebServer {
 
     private static final String INDEX = "/index.html";
+
+    /** 视窗接口用 JSON；命令接口仍是纯文本。 */
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Session session;
     private HttpServer server;
@@ -70,6 +74,14 @@ public final class WebServer {
                 handleCommand(exchange);
                 return;
             }
+            if (path.equals("/api/view") && method.equals("GET")) {
+                handleView(exchange);
+                return;
+            }
+            if (path.equals("/api/cell") && method.equals("GET")) {
+                handleCell(exchange);
+                return;
+            }
             if (path.equals("/api/reset") && method.equals("POST")) {
                 session.reset();
                 send(exchange, 200, "text/plain; charset=UTF-8", "世界已重置");
@@ -98,6 +110,54 @@ public final class WebServer {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         List<String> lines = session.execute(body);
         send(exchange, 200, "text/plain; charset=UTF-8", String.join("\n", lines));
+    }
+
+    /** 视窗数据：所在格、可视范围、可交互实体、持有物、命令表。只读快照。 */
+    private void handleView(HttpExchange exchange) throws IOException {
+        writeJson(exchange, Viewport.build(
+                session.world(), session.player(), session.commands(), session.statuses()));
+    }
+
+    /** 单格预览。查询串形如 {@code ?x=3&y=4}。 */
+    private void handleCell(HttpExchange exchange) throws IOException {
+        int[] xy = parseXY(exchange.getRequestURI().getQuery());
+        if (xy == null) {
+            send(exchange, 400, "text/plain; charset=UTF-8", "需要整数参数 x 与 y");
+            return;
+        }
+        writeJson(exchange, Viewport.cell(
+                session.world(), session.player(), xy[0], xy[1], session.statuses()));
+    }
+
+    private static void writeJson(HttpExchange exchange, Object value) throws IOException {
+        byte[] bytes = JSON.writeValueAsBytes(value);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    /** 只认 {@code x=} 与 {@code y=}，两个都要有且能解析成整数。 */
+    private static int[] parseXY(String query) {
+        if (query == null) return null;
+
+        Integer x = null;
+        Integer y = null;
+        for (String part : query.split("&")) {
+            int eq = part.indexOf('=');
+            if (eq < 0) continue;
+
+            String key = part.substring(0, eq);
+            String value = part.substring(eq + 1);
+            try {
+                if (key.equals("x")) x = Integer.parseInt(value);
+                if (key.equals("y")) y = Integer.parseInt(value);
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return (x == null || y == null) ? null : new int[]{x, y};
     }
 
     private static void send(HttpExchange exchange, int status, String contentType, String body)

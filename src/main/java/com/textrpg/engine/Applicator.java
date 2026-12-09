@@ -1,7 +1,9 @@
 package com.textrpg.engine;
 
+import com.textrpg.component.Cell;
 import com.textrpg.component.Change;
 import com.textrpg.component.Entity;
+import com.textrpg.content.PrototypeCatalog;
 import com.textrpg.game.World;
 
 import java.util.List;
@@ -9,7 +11,14 @@ import java.util.List;
 public class Applicator {
 
     private final World world;
-    public Applicator(World world){this.world=world;}
+    private final PrototypeCatalog prototypes;
+
+    public Applicator(World world){ this(world, PrototypeCatalog.empty()); }
+
+    public Applicator(World world, PrototypeCatalog prototypes){
+        this.world=world;
+        this.prototypes=prototypes;
+    }
 
     public void apply(List<Change> changes)
     {
@@ -18,7 +27,22 @@ public class Applicator {
                 case Change.SetAttr c -> world.setEntityAttr(c.target(), c.key(), c.value());
                 case Change.AddAttr c -> applyAdd(c);
                 case Change.CreateEntity c -> create(c);
-                case Change.Move c -> world.move(c.target(), c.destination());
+                case Change.Move c -> world.move(c.target(), c.destination(), c.cell());
+                case Change.SetName c -> world.rename(c.target(), c.baseName());
+                case Change.Destroy c -> world.destroyEntity(c.target());
+                case Change.Narrate c -> {
+                    // 叙述不改世界，渲染层负责输出
+                }
+                case Change.StatusAdd c -> {
+                    world.setEntityAttr(c.target(), c.status(), true);
+                    world.setEntityAttr(c.target(),
+                            c.status() + World.STATUS_UNTIL_SUFFIX,
+                            (double) (world.now() + c.seconds()));
+                }
+                case Change.StatusRemove c -> {
+                    world.removeEntityAttr(c.target(), c.status());
+                    world.removeEntityAttr(c.target(), c.status() + World.STATUS_UNTIL_SUFFIX);
+                }
             }
         }
     }
@@ -42,25 +66,48 @@ public class Applicator {
     }
 
     /**
-     * 创建实体：先继承来源实体的属性与位置，再用 attrs 覆盖。
+     * 创建实体，属性按三层叠加，后写的覆盖先写的：
+     * <ol>
+     *   <li>原型默认值 —— "这类东西本来长什么样"</li>
+     *   <li>{@code derivedFrom} —— "它更像哪个已有的东西"</li>
+     *   <li>{@code attrs} —— "这一次的差异"</li>
+     * </ol>
      * <p>
-     * 顺序不能反：如果先写 attrs 再继承，覆盖值会被继承值盖掉。
-     * 位置继承让"折断木棍"得到的断木棍落在原木棍所在的地方，
-     * 而不是凭空消失在一个没有位置的虚空里。
+     * 位置优先级：显式 {@code at} &gt; {@code derivedFrom} 的位置 &gt; 不在任何地方。
      */
     private void create(Change.CreateEntity c)
     {
         Entity entity = world.createEntity(c.name(), c.prototype());
 
+        for (var entry : prototypes.defaults(c.prototype()).entrySet()) {
+            entity.setAttr(entry.getKey(), entry.getValue());
+        }
+
         if (c.derivedFrom() != null) {
             for (var entry : c.derivedFrom().attrs().entrySet()) {
                 entity.setAttr(entry.getKey(), entry.getValue());
             }
-            world.locationOf(c.derivedFrom()).ifPresent(space -> world.move(entity, space));
         }
 
         for (var entry : c.attrs().entrySet()) {
             entity.setAttr(entry.getKey(), entry.getValue());
+        }
+
+        Entity space;
+        Cell cell;
+        if (c.at() != null) {
+            space = c.at();
+            cell = c.cell();
+        } else if (c.derivedFrom() != null) {
+            space = world.locationOf(c.derivedFrom()).orElse(null);
+            cell = world.cellOf(c.derivedFrom()).orElse(null);
+        } else {
+            space = null;
+            cell = null;
+        }
+
+        if (space != null) {
+            world.move(entity, space, cell);
         }
     }
 

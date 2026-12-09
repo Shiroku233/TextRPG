@@ -1,11 +1,13 @@
 package com.textrpg;
 
+import com.textrpg.component.Entity;
 import com.textrpg.game.Session;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -21,10 +23,10 @@ class SessionTest {
         List<String> lines = new Session().execute("attack 哥布林");
 
         assertEquals(1, lines.size(), lines.toString());
-        // 形如 "哥布林.hp -4 → 6"（6 是力量，2 是防御）
-        assertTrue(lines.get(0).contains("哥布林.hp"), lines.toString());
-        assertTrue(lines.get(0).contains("→"), lines.toString());
-        assertTrue(lines.get(0).endsWith("6"), lines.toString());
+        // 形如 "哥布林#3.hp -4 → 6"（6 是力量，2 是防御）
+        assertTrue(lines.get(0).startsWith("哥布林#"), lines.toString());
+        assertTrue(lines.get(0).contains(".hp"), lines.toString());
+        assertTrue(lines.get(0).endsWith("→ 6"), lines.toString());
     }
 
     @Test
@@ -33,13 +35,13 @@ class SessionTest {
 
         assertEquals(3, lines.size(), lines.toString());
         assertTrue(lines.get(0).contains("创建了 断木棍"), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains("木棍.mass = 0.15")), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains("木棍.broken = true")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains(".mass = 0.15")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains(".broken = true")), lines.toString());
     }
 
     @Test
     void unknownTargetIsReportedAsText() {
-        assertEquals(List.of("找不到目标: 石头"), new Session().execute("attack 石头"));
+        assertEquals(List.of("找不到目标: 恐龙"), new Session().execute("attack 恐龙"));
     }
 
     @Test
@@ -57,26 +59,157 @@ class SessionTest {
 
     @Test
     void sharpWeaponAddsEdgeDamage() {
-        // 徒手：10 - max(0, 6-2) = 6
-        // 持匕首：base 4 + edge(5*0.8*0.5=2)，逐条显示
-        List<String> lines = new Session().execute("attack 匕首 哥布林");
+        Session session = new Session();
+        session.execute("take 匕首");
 
-        assertEquals(2, lines.size(), lines.toString());
-        assertEquals("哥布林.hp -4 → 6", lines.get(0));
-        assertEquals("哥布林.hp -2 → 4", lines.get(1));
+        // 徒手 6；持匕首：base 4 + edge 2，中间一行解释"为什么更疼"
+        List<String> lines = session.execute("attack 匕首 哥布林");
+
+        assertEquals(3, lines.size(), lines.toString());
+        assertTrue(lines.get(0).startsWith("哥布林#"), lines.toString());
+        assertTrue(lines.get(0).endsWith("-4 → 6"), lines.toString());
+        assertEquals("锋利加成", lines.get(1), "锋利加成应当自成一解释行");
+        assertTrue(lines.get(2).endsWith("-2 → 4"), lines.toString());
     }
 
     @Test
     void dullWeaponDoesNotAddEdgeDamage() {
-        // 木棍 sharpness=0，不产生 EDGE，等同于徒手
-        List<String> lines = new Session().execute("attack 木棍 哥布林");
+        Session session = new Session();
+        session.execute("take 木棍");
 
-        assertTrue(lines.get(0).endsWith("6"), lines.toString());
+        // 木棍 sharpness=0，不产生 EDGE，等同徒手，也没有解释行
+        List<String> lines = session.execute("attack 木棍 哥布林");
+
+        assertEquals(1, lines.size(), "不该有锋利加成行：" + lines);
+        assertTrue(lines.get(0).endsWith("→ 6"), lines.toString());
+    }
+
+    @Test
+    void weaponMustBeInHand() {
+        Session session = new Session();
+        Entity dagger = session.world().findByName("匕首").get(0);
+
+        assertEquals(List.of(dagger.name() + " 不在你手上"),
+                session.execute("attack 匕首 哥布林"));
+    }
+
+    @Test
+    void weaponInsideTheBagDoesNotCount() {
+        Session session = new Session();
+        session.execute("take 匕首");
+        session.execute("stow 匕首");
+
+        List<String> lines = session.execute("attack 匕首 哥布林");
+
+        assertTrue(lines.get(0).contains("不在你手上"), lines.toString());
+    }
+
+    @Test
+    void renameWithoutNewNameShowsUsage() {
+        assertEquals(List.of("用法: rename <目标> <新名字>"),
+                new Session().execute("rename 木棍"));
+    }
+
+    // ---------------- 时间 ----------------
+
+    @Test
+    void actionAdvancesTime() {
+        Session session = new Session();
+        session.execute("attack 哥布林");
+
+        assertEquals(5, session.world().now());
+    }
+
+    @Test
+    void lookIsFree() {
+        Session session = new Session();
+        session.execute("look");
+        session.execute("look 木棍");
+
+        assertEquals(0, session.world().now());
+    }
+
+    @Test
+    void failedCommandDoesNotAdvanceTime() {
+        Session session = new Session();
+        session.execute("attack 恐龙");
+        session.execute("dance 哥布林");
+
+        assertEquals(0, session.world().now());
+    }
+
+    @Test
+    void burningGetsADeadline() {
+        Session session = new Session();
+        session.execute("ignite 木棍");
+        Entity stick = session.world().findByName("木棍").get(0);
+
+        assertEquals(Boolean.TRUE, stick.attr("burning"));
+        // 时间戳在本条命令开始时取，所以是 0 + 600
+        assertEquals(600.0, stick.attr("burning_until", 0.0), 1e-9);
+        assertEquals(5, session.world().now(), "点燃本身花 5 秒");
+    }
+
+    @Test
+    void burningExpiresAfterWaiting() {
+        Session session = new Session();
+        session.execute("ignite 木棍");
+        Entity stick = session.world().findByName("木棍").get(0);
+
+        List<String> last = List.of();
+        for (int i = 0; i < 10; i++) {
+            last = session.execute("wait");
+        }
+
+        assertNull(stick.attr("burning"), "600 秒后应当熄灭：" + last);
+        assertNull(stick.attr("burning_until"), "到期时间也要一起清掉");
+        assertTrue(last.stream().anyMatch(l -> l.contains("熄灭了")), last.toString());
+    }
+
+    @Test
+    void extinguishRemovesItImmediately() {
+        Session session = new Session();
+        session.execute("ignite 木棍");
+        Entity stick = session.world().findByName("木棍").get(0);
+
+        session.execute("extinguish 木棍");
+
+        assertNull(stick.attr("burning"));
+        assertNull(stick.attr("burning_until"));
+    }
+
+    @Test
+    void lookShowsStatusButHidesInternalDeadline() {
+        Session session = new Session();
+        session.execute("ignite 木棍");
+
+        List<String> lines = session.execute("look 木棍");
+
+        assertTrue(lines.stream().anyMatch(l -> l.contains("状态: 燃烧")), lines.toString());
+        assertTrue(lines.stream().noneMatch(l -> l.contains("_until")), lines.toString());
     }
 
     @Test
     void missingItemIsReported() {
         assertEquals(List.of("找不到物品: 不存在"), new Session().execute("attack 不存在 哥布林"));
+    }
+
+    @Test
+    void distantEnemyCannotBeAttacked() {
+        // 史莱姆在 (6,6)，玩家在 (3,4)，距离 3
+        List<String> lines = new Session().execute("attack 史莱姆");
+
+        assertEquals(List.of("条件不满足"), lines);
+    }
+
+    @Test
+    void lookSeparatesNearAndFar() {
+        List<String> lines = new Session().execute("look");
+
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith("附近:") && l.contains("哥布林")),
+                lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith("远处:") && l.contains("史莱姆")),
+                lines.toString());
     }
 
     @Test
@@ -123,8 +256,72 @@ class SessionTest {
     }
 
     @Test
-    void brokenHalfAppearsWhereTheOriginalWas() {
+    void stowMovesCarriedItemToBag() {
         Session session = new Session();
+        session.execute("take 木棍");
+        session.execute("stow 木棍");
+
+        Entity stick = session.world().findByName("木棍").get(0);
+        assertEquals("bag", stick.attr("slot"));
+    }
+
+    @Test
+    void holdBringsItemBackToHand() {
+        Session session = new Session();
+        session.execute("take 木棍");
+        session.execute("stow 木棍");
+        session.execute("hold 木棍");
+
+        Entity stick = session.world().findByName("木棍").get(0);
+        assertEquals("hand", stick.attr("slot"));
+    }
+
+    @Test
+    void stowRequiresHoldingTheItem() {
+        // 木棍还在地上，不在身上
+        assertEquals(List.of("条件不满足"), new Session().execute("stow 木棍"));
+    }
+
+    @Test
+    void duplicatesCanBeTargetedById() {
+        Session session = new Session();
+        session.execute("break 木棍");
+        session.execute("break 木棍");
+
+        List<Entity> halves = session.world().findByName("断木棍");
+        assertEquals(2, halves.size(), "折两次应当有两段");
+
+        Entity chosen = halves.get(0);
+        List<String> lines = session.execute("ignite " + chosen.name());
+
+        assertTrue(lines.stream().anyMatch(l -> l.contains(".burning = true")), lines.toString());
+        assertEquals(Boolean.TRUE, chosen.attr("burning"));
+        assertNull(halves.get(1).attr("burning"), "另一段不该被点着");
+    }
+
+    @Test
+    void ambiguousBaseNameIsReported() {
+        Session session = new Session();
+        session.execute("break 木棍");
+        session.execute("break 木棍");
+
+        assertEquals(List.of("有多样东西叫 断木棍，请说得更具体"),
+                session.execute("ignite 断木棍"));
+    }
+
+    @Test
+    void renameChangesDisplayNameButKeepsIdentity() {
+        Session session = new Session();
+        Entity stick = session.world().findByName("木棍").get(0);
+
+        List<String> lines = session.execute("rename 木棍 老伙计");
+
+        assertTrue(lines.get(0).contains("改名为"), lines.toString());
+        assertEquals("老伙计#" + stick.id(), stick.name());
+    }
+
+    @Test
+    void brokenHalfAppearsWhereTheOriginalWas() {        Session session = new Session();
         session.execute("break 木棍");
 
         List<String> lines = session.execute("look");
@@ -145,7 +342,7 @@ class SessionTest {
 
         List<String> lines = session.execute("ignite 断木棍");
 
-        assertTrue(lines.stream().anyMatch(l -> l.contains("断木棍.burning = true")),
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith("断木棍#") && l.contains(".burning = true")),
                 "断木棍应当继承原木棍的燃点，从而可以被点燃：" + lines);
     }
 

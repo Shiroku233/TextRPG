@@ -53,4 +53,13 @@ class ActionCatalogTest {
                 com.textrpg.content.ContentException.class,
                 () -> catalog().requireKnown(java.util.List.of("attack", "dance")));
     }
+
+    @Test
+    void actionsCarryTimeCost() {
+        ActionCatalog catalog = catalog();
+
+        assertEquals(5, catalog.find("attack").orElseThrow().cost());
+        assertEquals(60, catalog.find("wait").orElseThrow().cost(), "等待是 1 分钟");
+        assertEquals(0, catalog.find("look").orElseThrow().cost(), "看一眼不花时间");
+    }
 }

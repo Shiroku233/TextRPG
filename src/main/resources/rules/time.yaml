@@ -1,0 +1,29 @@
+# 时间与身体：等待、休息。
+#
+# 这两个动作都不改变物品，只影响时间与自身属性。
+# 动作耗时在 actions.yaml 的 cost 里，规则本身不碰时间。
+#
+# 公共约定见 index.yaml。
+
+# 等待：没有世界变化，只是让时间往前走（cost 是 60 秒）。
+- id: time.wait
+  action: wait
+  when: "true"
+  effects:
+    - op: NARRATE
+      text: 你等了一会儿
+
+# 休息：回血有随机波动，但不会超过 max_hp。
+# 这是"无目标动作 + 随机数 + 上限"的最小样板。
+- id: body.rest
+  action: rest
+  when: "hasAttr($actor, 'hp')"
+  effects:
+    - op: NARRATE
+      text: 你坐下歇了一会儿
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: hp
+      value: "= min(attr($actor, 'max_hp', 20.0),
+                    attr($actor, 'hp', 0.0) + 3.0 + roll() * 2.0)"
+

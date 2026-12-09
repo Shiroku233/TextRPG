@@ -1,0 +1,230 @@
+# 物品：拿、放、收、折、扔、碎、吃、采。
+#
+# 贯穿全篇的两条约定：
+#   slot   手上（hand）/ 背包（bag），只是属性标记，不是真容器
+#   限量   手按件数（hand_capacity），背包按质量（bag_capacity）
+#
+# 容量不够时，用一条**条件互斥**的规则只负责解释（如 take / take.full）。
+#
+# 公共约定见 index.yaml。
+
+# 拿起：把东西挂到玩家身上，默认在手上。
+# 手按**件数**限量（hand_capacity）—— 手就两只，跟轻重无关。
+- id: item.take
+  action: take
+  when: "hasAttr($target, 'mass')
+         and distance($actor, $target) >= 0 
+         and distance($actor, $target) <= 1
+         and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= $actor"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: slot
+      value: hand
+
+# 手满了：不做事，只说一句为什么。
+# 「条件不满足」对玩家没有信息量，所以用一条互斥的规则来解释。
+- id: item.take.full
+  action: take
+  when: "hasAttr($target, 'mass')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
+  effects:
+    - op: NARRATE
+      text: 手上拿不下了
+
+# 收进背包：只对身上带着的东西有效。背包按**质量**限量。
+- id: item.stow
+  action: stow
+  when: "contains($actor, $target) 
+         and hasAttr($target, 'mass')
+         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0) <= attr($actor, 'bag_capacity', 5.0)"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: slot
+      value: bag
+
+- id: item.stow.full
+  action: stow
+  when: "contains($actor, $target) 
+         and hasAttr($target, 'mass')
+         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0) > attr($actor, 'bag_capacity', 5.0)"
+  effects:
+    - op: NARRATE
+      text: 背包放不下了
+
+# 拿在手上：从背包取出来。也要看手有没有空位。
+- id: item.hold
+  action: hold
+  when: "contains($actor, $target)
+         and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: slot
+      value: hand
+
+- id: item.hold.full
+  action: hold
+  when: "contains($actor, $target)
+         and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
+  effects:
+    - op: NARRATE
+      text: 手上拿不下了
+
+# 直接塞进背包：等于 take + stow，省一步。
+- id: item.bag
+  action: bag
+  when: "hasAttr($target, 'mass')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0)
+             <= attr($actor, 'bag_capacity', 5.0)"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= $actor"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: slot
+      value: bag
+
+- id: item.bag.full
+  action: bag
+  when: "hasAttr($target, 'mass')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0)
+             > attr($actor, 'bag_capacity', 5.0)"
+  effects:
+    - op: NARRATE
+      text: 背包放不下了
+
+# 放下：移到玩家所在的空间，落在玩家脚下那一格。
+# 玩家不在任何地方时 location 为 null，物品会被摘下来。
+- id: item.drop
+  action: drop
+  when: "hasAttr($target, 'mass')"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= location($actor)"
+      x: "= cellX($actor)"
+      y: "= cellY($actor)"
+
+# 折断：原物质量减半并标记 broken，同时产生第二段。
+# derivedFrom 先继承原木棍的全部属性（toughness、ignition_point……）**和位置**，
+# 再按 attrs 覆盖差异 —— 这样以后给木棍加属性，这里不用跟着改。
+- id: item.break
+  action: break
+  when: "hasAttr($target, 'toughness')"
+  effects:
+    - op: ENT_CREATE
+      prototype: item/stick
+      name: 断木棍
+      derivedFrom: "= $target"
+      attrs:
+        mass: "= attr($target, 'mass', 0.0) * 0.5"
+        sharpness: 1
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: mass
+      value: "= attr($target, 'mass', 0.0) * 0.5"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: broken
+      value: true
+
+# ---------------------------------------------------------------------------
+# 投掷
+# ---------------------------------------------------------------------------
+
+# 扔东西：伤害与质量成正比（石子 0.1 → 3 点），扔完东西落在目标脚下。
+# 三个前提：
+#   1. 东西在手上（Session 会先校验，规则里不再重复）；
+#   2. 不能太重（HEAVY 能力）；
+#   3. 目标在射程 3 以内，且位置可比。
+- id: item.throw
+  action: throw
+  when: "hasAttr($item, 'mass') and hasAttr($target, 'hp')
+         and hasCap($item, 'HEAVY') == false
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 3
+         and cellX($target) >= 0"
+  effects:
+    - op: NARRATE
+      text: 投掷命中
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: "= 0.0 - attr($item, 'mass', 0.0) * 30.0"
+    - op: MOVE
+      target: "= $item"
+      to: "= location($target)"
+      x: "= cellX($target)"
+      y: "= cellY($target)"
+
+# ---------------------------------------------------------------------------
+# 打碎
+# ---------------------------------------------------------------------------
+
+# 能力驱动：不看"这是不是瓶子"，只看"它易不易碎"。
+# 碎片从瓶子派生（derivedFrom），所以自动继承位置和属性。
+- id: item.smash
+  action: smash
+  when: "hasCap($target, 'FRAGILE')
+         and distance($actor, $target) >= 0
+         and distance($actor, $target) <= 1"
+  effects:
+    - op: NARRATE
+      text: 瓶子碎了
+    - op: ENT_CREATE
+      prototype: item/shard
+      name: 玻璃碎片
+      derivedFrom: "= $target"
+      attrs:
+        mass: "= attr($target, 'mass', 0.0) * 0.5"
+        sharpness: 1
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: broken
+      value: true
+
+# ---------------------------------------------------------------------------
+# 吃与采集
+# ---------------------------------------------------------------------------
+
+# 吃掉：回血后实体消失。ENT_DESTROY 让"消耗品"这件事第一次成立。
+# 用 contains 而不是"在手上"：从背包里直接吃是允许的（省一步）。
+- id: item.eat
+  action: eat
+  when: "hasAttr($target, 'nutrition') and contains($actor, $target)"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: hp
+      value: "= min(attr($actor, 'max_hp', 20.0),
+                    attr($actor, 'hp', 0.0) + attr($target, 'nutrition', 0.0))"
+    - op: ENT_DESTROY
+      target: "= $target"
+    - op: NARRATE
+      text: 吃掉了
+
+# 采集：凭空造一个东西并放在脚下。
+# at 指定空间、x/y 指定格子 —— 这是 ENT_CREATE 没有来源实体时的用法。
+- id: world.forage
+  action: forage
+  when: "cellX($actor) >= 0"
+  effects:
+    - op: NARRATE
+      text: 你拨开草丛找了找
+    - op: ENT_CREATE
+      prototype: item/berry
+      name: 野果
+      at: "= location($actor)"
+      x: "= cellX($actor)"
+      y: "= cellY($actor)"
+      attrs:
+        mass: "= 0.03 + roll() * 0.04"
+        nutrition: "= 2.0 + roll() * 2.0"

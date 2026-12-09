@@ -3,6 +3,7 @@ package com.textrpg.content;
 import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.textrpg.component.Cell;
 import com.textrpg.component.Entity;
 import com.textrpg.game.World;
 
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,11 +37,25 @@ public final class ContentLoader {
 
     /**
      * 从 classpath 资源加载初始实体，并放进给定的世界。
-     *
-     * @param resource 以 / 开头的 classpath 路径，例如 {@code /content/entities.yaml}
-     * @return 本次创建的实体，按文件顺序
+     * <p>
+     * 语义与 {@link #loadEntities(World, String, PrototypeCatalog)} 相同，
+     * 只是不合并原型、不校验 prototype —— 给只关心"能建实体"的单元测试用。
      */
     public static List<Entity> loadEntities(World world, String resource) {
+        return loadEntities(world, resource, PrototypeCatalog.empty());
+    }
+
+    /**
+     * 从 classpath 资源加载初始实体，并放进给定的世界。
+     * <p>
+     * 属性合并顺序：**原型默认值 → 实例 attrs**。实例只写差异。
+     * 原型表非空时，每个实例的 prototype 必须已登记 —— 拼错一个字母
+     * 不该变成"属性莫名缺失"，而应当在加载期就报出来。
+     *
+     * @param prototypes 原型表；传 {@link PrototypeCatalog#empty()} 表示不合并也不校验
+     * @return 本次创建的实体，按文件顺序
+     */
+    public static List<Entity> loadEntities(World world, String resource, PrototypeCatalog prototypes) {
         List<EntitySpec> specs = readSpecs(resource);
 
         List<Entity> created = new ArrayList<>(specs.size());
@@ -47,8 +63,18 @@ public final class ContentLoader {
             EntitySpec spec = specs.get(i);
             validate(resource, i, spec);
 
+            if (!prototypes.isEmpty() && !prototypes.has(spec.prototype())) {
+                throw new ContentException(resource, 0,
+                        "第 " + (i + 1) + " 条的 prototype=\"" + spec.prototype()
+                                + "\" 没有登记在原型表里（已登记: " + prototypes.keys() + "）");
+            }
+
             Entity e = world.createEntity(spec.name(), spec.prototype());
-            applyAttrs(resource, i, e, spec.attrs());
+
+            Map<String, Object> merged = new LinkedHashMap<>(prototypes.defaults(spec.prototype()));
+            merged.putAll(spec.attrs());
+            applyAttrs(resource, i, e, merged);
+
             created.add(e);
         }
 
@@ -87,16 +113,30 @@ public final class ContentLoader {
     }
 
     /**
-     * 按 {@code at} 把实体放进所在空间。
+     * 按 {@code at} 把实体放进所在空间，有网格的空间要求给 {@code x}/{@code y}。
      * <p>
      * {@code at} 用的是显示名，所以必须唯一匹配 —— 重名会让"放在哪"变得不确定，
      * 这种含糊必须在加载期报出来，而不是运行时随机落在某一个上。
+     * <p>
+     * 坐标给不给与"空间有没有网格"必须严格对应：
+     * 有网格却不给坐标，东西就无处安放；没有网格却给坐标，坐标是假的。
+     * 两种情况都在加载期报错，不留到运行时。
      */
     private static void placeAll(World world, String resource,
                                  List<EntitySpec> specs, List<Entity> created) {
         for (int i = 0; i < specs.size(); i++) {
-            String at = specs.get(i).at();
-            if (at == null || at.isBlank()) continue;
+            EntitySpec spec = specs.get(i);
+            Entity entity = created.get(i);
+            String at = spec.at();
+            boolean hasAt = at != null && !at.isBlank();
+
+            if (!hasAt) {
+                if (spec.x() != null || spec.y() != null) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条没有 at，却给了 x/y");
+                }
+                continue;
+            }
 
             List<Entity> hits = world.findByName(at);
             if (hits.size() != 1) {
@@ -106,11 +146,24 @@ public final class ContentLoader {
             }
 
             Entity space = hits.get(0);
-            if (space == created.get(i)) {
+            if (space == entity) {
                 throw new ContentException(resource, 0,
                         "第 " + (i + 1) + " 条不能把自己当作所在空间");
             }
-            world.move(created.get(i), space);
+
+            if (world.hasGrid(space)) {
+                if (spec.x() == null || spec.y() == null) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条的 at=\"" + at + "\" 有网格，必须给 x 与 y");
+                }
+                world.move(entity, space, new Cell(spec.x(), spec.y()));
+            } else {
+                if (spec.x() != null || spec.y() != null) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条的 at=\"" + at + "\" 没有网格，不能给 x/y");
+                }
+                world.move(entity, space);
+            }
         }
     }
 

@@ -1,0 +1,45 @@
+# 移动：玩家按方向走，AI 随机走。
+#
+# 两条规则共用 MOVE，但用的参数不同：
+#   玩家   move 北   → Session 解析成 Intent.args 里的 dx/dy，规则读 arg('dx')
+#   游荡   wander   → 规则自己用 rollInt(-1,1) 掷方向
+#
+# 越界一律拒绝（条件不满足），不做"贴边"的静默裁剪 ——
+# 裁剪会让玩家以为走了一步，其实没动。
+
+- id: move.walk
+  action: move
+  when: "cellX($actor) >= 0
+         and cellX($actor) + arg('dx') >= 0
+         and cellX($actor) + arg('dx') <= gridWidth(location($actor)) - 1
+         and cellY($actor) + arg('dy') >= 0
+         and cellY($actor) + arg('dy') <= gridHeight(location($actor)) - 1"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= cellX($actor) + arg('dx')"
+      y: "= cellY($actor) + arg('dy')"
+
+# 走不出去时给一句人话，而不是"条件不满足"
+- id: move.walk.blocked
+  action: move
+  when: "cellX($actor) >= 0
+         and (cellX($actor) + arg('dx') < 0
+         or cellX($actor) + arg('dx') > gridWidth(location($actor)) - 1
+         or cellY($actor) + arg('dy') < 0
+         or cellY($actor) + arg('dy') > gridHeight(location($actor)) - 1)"
+  effects:
+    - op: NARRATE
+      text: 那边走不过去
+
+# 游荡：随机挪一格，用 clamp 保证永远落在网格内。
+- id: ai.wander
+  action: wander
+  when: "cellX($actor) >= 0"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= clamp(cellX($actor) + rollInt(-1, 1), 0, gridWidth(location($actor)) - 1)"
+      y: "= clamp(cellY($actor) + rollInt(-1, 1), 0, gridHeight(location($actor)) - 1)"

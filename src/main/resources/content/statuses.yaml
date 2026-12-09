@@ -1,0 +1,10 @@
+# 状态定义：给状态一个中文名和到期时的说法。
+#
+# 状态在实体上落地为两个属性：
+#   burning = true
+#   burning_until = 到期时刻（秒）
+# "_until" 是内部约定，界面层必须隐藏它。
+
+- key: burning
+  label: 燃烧
+  expiredText: 熄灭了

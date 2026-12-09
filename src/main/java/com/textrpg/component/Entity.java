@@ -5,22 +5,35 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * 世界里的一个实体：id + 名字 + 原型 + 一堆属性。
+ * <p>
+ * 它只是数据载体：不认识世界，不认识规则，也不管自己在哪里。
+ * 位置存在 {@code World} 上，改动经 {@code Applicator} —— 这些约定让
+ * "谁改了什么"始终有唯一入口。
+ */
 public class Entity
 {
     private final int id;
-    private final String name;
+    private String name;
     private final String prototype;
     private final Map<String,Object> attrs=new HashMap<>();
 
     public Entity(int id,String name,String prototype)
     {
         this.id=id;
-        this.name=name;            //显示名，可能重名
+        this.name=name;            //显示名，形如"木棍#5"
         this.prototype=prototype;  //原型键，如 stick / goblin，表示"这是哪一类东西"
     }
     public int id(){return this.id;}
     public String name(){return this.name;}
     public String prototype(){return this.prototype;}
+
+    /**
+     * 改名。**只由 World.rename 调用** —— 名字的格式（基础名#id）由世界维护，
+     * 直接调用会破坏"名字里带 id"这条约定。
+     */
+    public void setName(String name){ this.name=name; }
 
     /**
      * 属性的只读快照，供复制与调试。
@@ -31,6 +44,9 @@ public class Entity
     public Map<String,Object> attrs(){
         return Collections.unmodifiableMap(new LinkedHashMap<>(attrs));
     }
+
+    /** 删属性。状态到期时用它把标记和到期时间一起清掉。 */
+    public void removeAttr(String key){ attrs.remove(key); }
 
     //获取属性
     public Object attr(String key){return attrs.get(key);}

@@ -1,0 +1,101 @@
+# 原型表：每一类东西的默认属性。
+#
+# 为什么需要它：
+#   以前 prototype 只是个标签，"哥布林"的 hp/防御/速度要在每个实例上重复写。
+#   改一次平衡要改 N 处，漏一处就出现"这只哥布林血特别多"。
+#
+# 合并规则（早绑定）：
+#   实例创建时把这里的默认值拷进去，再用实例自己的 attrs 覆盖。
+#   之后改模板**不影响已存在的实例** —— 可预测、可复现，改完重开世界即可。
+#
+# 约束：
+#   - entities.yaml 里出现的每个 prototype 都必须在这里登记，否则加载失败；
+#   - ENT_CREATE 用到的 prototype 也在这里取默认属性；
+#   - 这里**不放位置**（at/x/y）—— 同一个原型会出现在任何地方；
+#   - 这里**不放随机**（波动属于生成规则，不属于类型定义）。
+#
+# 将来需要"材料层"（木头/铁）时再加可选的 parent 字段，现在不预留。
+
+# ---------------- 空间 ----------------
+
+- key: place/room
+  attrs:
+    grid_width: 8
+    grid_height: 8
+
+# ---------------- 生物 ----------------
+
+- key: player
+  attrs:
+    strength: 6
+    hp: 20
+    max_hp: 20
+    sight_range: 3
+    faction: human
+    speed: 5
+    hand_capacity: 2
+    bag_capacity: 5.0
+
+- key: goblin
+  attrs:
+    hp: 10
+    defense: 2
+    strength: 4       # 会打人，力量 4
+    faction: monster
+    speed: 5
+    sight_range: 3
+
+- key: slime
+  attrs:
+    hp: 5
+    defense: 1
+    faction: monster
+    speed: 8          # 慢吞吞
+    sight_range: 1
+
+# 无害的靶子：有血条但不还手
+- key: dummy
+  attrs:
+    hp: 20
+    faction: neutral
+
+# ---------------- 物品 ----------------
+
+- key: item/stick
+  attrs:
+    mass: 0.3
+    toughness: 4
+    ignition_point: 300
+    sharpness: 0
+
+- key: item/knife
+  attrs:
+    mass: 0.2
+    toughness: 6
+    sharpness: 5
+
+- key: item/stone
+  attrs:
+    mass: 0.1
+
+# 重的石头：拿得动，扔不动（mass >= 1 触发 HEAVY 能力）
+- key: item/boulder
+  attrs:
+    mass: 5.0
+
+- key: item/bottle
+  attrs:
+    mass: 0.4
+    fragile: true
+
+# 打碎后生成的碎片：默认小而锋利（规则里还会按瓶子质量覆盖一次）
+- key: item/shard
+  attrs:
+    mass: 0.1
+    sharpness: 1
+
+# 采集生成的野果：默认能吃（规则里会覆盖成随机值）
+- key: item/berry
+  attrs:
+    mass: 0.03
+    nutrition: 2.0

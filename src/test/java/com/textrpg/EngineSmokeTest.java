@@ -21,15 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EngineSmokeTest {
 
     private static World worldWithFighterAndGoblin() {
-        World world = new World();
+        World world = TestWorld.room();
 
         Entity player = world.createEntity("玩家", "player");
         player.setAttr("strength", 6);
         player.setAttr("hp", 20);
+        TestWorld.place(world, player, 3, 4);
 
         Entity goblin = world.createEntity("哥布林", "goblin");
         goblin.setAttr("hp", 10);
         goblin.setAttr("defense", 2);
+        TestWorld.place(world, goblin, 4, 4);
 
         return world;
     }
@@ -39,7 +41,7 @@ class EngineSmokeTest {
     }
 
     private static RuleEngine engine() {
-        return new RuleEngine(RuleLoader.load("/rules/combat.yaml"));
+        return new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"));
     }
 
     @Test

@@ -7,57 +7,332 @@
     <style>
         :root { color-scheme: dark; }
         body {
-            margin: 0; padding: 24px;
+            margin: 0; padding: 18px;
             background: #14161a; color: #d7dbe0;
-            font: 15px/1.6 ui-monospace, Consolas, "Courier New", monospace;
+            font: 14px/1.6 ui-monospace, Consolas, "Courier New", monospace;
         }
-        h1 { font-size: 16px; font-weight: 600; margin: 0 0 16px; color: #8fa3b8; }
+        h1 { font-size: 15px; font-weight: 600; margin: 0 0 12px; color: #8fa3b8; }
+        #app { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+        #where { margin-bottom: 8px; color: #9fb3c8; }
+        #grid {
+            display: grid; gap: 2px; padding: 6px;
+            background: #0a0c0f; border: 1px solid #262b33; border-radius: 8px;
+        }
+        .cell {
+            width: 36px; height: 36px; border-radius: 4px; position: relative;
+            background: #12161c; color: #c9d1d9; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; user-select: none;
+        }
+        .cell:hover { background: #1d2530; }
+        .cell.near { background: #182029; box-shadow: inset 0 0 0 1px #2c3a47; }
+        .cell.dark { background: #0b0e12; color: #39424d; }
+        .cell.actor { background: #24405e; color: #cfe3ff; font-weight: 700; }
+        .cell.selected { box-shadow: inset 0 0 0 2px #6ea8fe; }
+        .cell.creature { color: #f0a35e; }
+        .cell.item { color: #7fd18b; }
+        .cell.thing { color: #9aa7b4; }
+        .cell .more { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #8b97a5; }
+        #right { flex: 1; min-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+        .panel {
+            background: #0d0f12; border: 1px solid #262b33; border-radius: 8px; padding: 10px;
+        }
+        .panel-title { color: #8fa3b8; font-size: 12px; margin-bottom: 6px; letter-spacing: .5px; }
+        .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+        .row .name { min-width: 5em; }
+        .row .name.creature { color: #f0a35e; }
+        .row .name.item { color: #7fd18b; }
+        .row .name.thing { color: #9aa7b4; }
+        .row .sum { color: #6b7684; font-size: 12px; flex: 1; }
+        .row .actions { display: flex; gap: 4px; }
+        .empty { color: #55606d; font-size: 12px; }
+        .group { margin-bottom: 6px; }
+        .group-label { color: #6b7684; font-size: 12px; margin: 4px 0; }
+        button.mini {
+            padding: 1px 8px; font-size: 12px; border-radius: 4px;
+            border: 1px solid #2b313a; background: #1b2028; color: #b9c4d0; cursor: pointer;
+        }
+        button.mini:hover { background: #232a34; }
+        #commands { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip {
+            padding: 2px 8px; border-radius: 999px; font-size: 12px; cursor: pointer;
+            border: 1px solid #2b313a; background: #151a21; color: #8fa3b8;
+        }
+        .chip:hover { background: #1d2530; color: #c9d1d9; }
         #log {
-            height: 60vh; overflow-y: auto;
-            background: #0d0f12; border: 1px solid #262b33; border-radius: 6px;
-            padding: 12px; white-space: pre-wrap; word-break: break-word;
+            height: 220px; overflow-y: auto; padding: 10px;
+            background: #0d0f12; border: 1px solid #262b33; border-radius: 8px;
+            white-space: pre-wrap; word-break: break-word;
         }
         #log .cmd { color: #6ea8fe; }
         #log .msg { color: #c9d1d9; }
         #log .err { color: #f0a35e; }
-        form { display: flex; gap: 8px; margin-top: 12px; }
+        form { display: flex; gap: 8px; }
         input {
-            flex: 1; padding: 10px 12px; border-radius: 6px;
+            flex: 1; padding: 9px 11px; border-radius: 6px;
             border: 1px solid #2b313a; background: #0d0f12; color: inherit;
             font: inherit; outline: none;
         }
         input:focus { border-color: #3d6ea8; }
-        button {
-            padding: 10px 16px; border-radius: 6px; border: 1px solid #2b313a;
+        button.main {
+            padding: 9px 14px; border-radius: 6px; border: 1px solid #2b313a;
             background: #1b2028; color: inherit; font: inherit; cursor: pointer;
         }
-        button:hover { background: #232a34; }
-        .hint { margin-top: 10px; color: #6b7684; font-size: 13px; }
+        button.main:hover { background: #232a34; }
+        .legend { margin-top: 8px; color: #6b7684; font-size: 12px; }
     </style>
 </head>
 <body>
 <h1>TextRPG</h1>
-<div id="log"></div>
 
-<form id="form">
-    <input id="cmd" autocomplete="off" autofocus placeholder="attack 哥布林">
-    <button type="submit">发送</button>
-    <button type="button" id="reset">重置世界</button>
-</form>
+<div id="app">
+    <div id="left">
+        <div id="where">…</div>
+        <div id="grid"></div>
+        <div id="preview" class="panel" style="margin-top:10px; min-width:300px;">
+            <div class="panel-title">单格预览</div>
+            <div id="preview-body"><span class="empty">点击一个格子</span></div>
+        </div>
+        <div class="legend">@ 你 · 橙 生物 · 绿 物品 · 灰 其它 · 带框 = 1 格内 · ? 视距外</div>
+    </div>
 
-<div class="hint">可用：attack 哥布林 / attack 匕首 哥布林（持械）/ break 木棍 / ignite 木棍</div>
+    <div id="right">
+        <div id="inventory" class="panel">
+            <div class="panel-title">持有</div>
+            <div class="group">
+                <div class="group-label">手上</div>
+                <div id="hand-list"></div>
+            </div>
+            <div class="group">
+                <div class="group-label">背包</div>
+                <div id="bag-list"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">命令</div>
+            <div id="commands"></div>
+        </div>
+
+        <div id="log"></div>
+
+        <form id="form">
+            <input id="cmd" autocomplete="off" autofocus placeholder="look / take 木棍 / stow 木棍">
+            <button class="main" type="submit">发送</button>
+            <button class="main" type="button" id="reset">重置</button>
+        </form>
+    </div>
+</div>
 
 <script>
     const log = document.getElementById('log');
     const input = document.getElementById('cmd');
+    const grid = document.getElementById('grid');
+    const where = document.getElementById('where');
+    const handList = document.getElementById('hand-list');
+    const bagList = document.getElementById('bag-list');
+    const cmdList = document.getElementById('commands');
+    const previewBody = document.getElementById('preview-body');
+
+    let view = null;
+    let selected = null;
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
 
     // 用 textContent 而不是 innerHTML：输出里可能有玩家输入的名字
     function append(text, cls) {
-        const line = document.createElement('div');
-        line.className = cls;
-        line.textContent = text;
+        const line = el('div', cls, text);
         log.appendChild(line);
         log.scrollTop = log.scrollHeight;
+    }
+
+    function shortName(name) {
+        return name.length <= 1 ? name : name.slice(0, 1);
+    }
+
+    function miniButton(label, command) {
+        const button = el('button', 'mini', label);
+        button.addEventListener('click', () => send(command));
+        return button;
+    }
+
+    function entityRow(entity, buttons) {
+        const row = el('div', 'row');
+        row.appendChild(el('span', 'name ' + entity.kind, entity.name));
+        row.appendChild(el('span', 'sum', entity.summary || ''));
+
+        const actions = el('span', 'actions');
+        for (const button of buttons) actions.appendChild(button);
+        row.appendChild(actions);
+        return row;
+    }
+
+    async function refresh() {
+        try {
+            view = await (await fetch('/api/view')).json();
+        } catch (err) {
+            append('视窗刷新失败: ' + err, 'err');
+            return;
+        }
+        render();
+        if (selected) await loadCell(selected.x, selected.y);
+    }
+
+    function render() {
+        if (!view) return;
+
+        const width = view.width || 0;
+        const height = view.height || 0;
+        const actor = view.actor || { x: null, y: null };
+        const sight = view.sight || 0;
+
+        where.textContent = view.space
+            ? view.space + '  (' + (actor.x ?? '-') + ',' + (actor.y ?? '-') + ')'
+            : '不在任何地方';
+
+        renderGrid(width, height, actor, sight);
+        renderInventory();
+        renderCommands();
+    }
+
+    function renderGrid(width, height, actor, sight) {
+        grid.innerHTML = '';
+        if (!width || !height || actor.x === null) {
+            const empty = el('div', 'cell', '这里没有网格');
+            empty.style.width = 'auto';
+            empty.style.padding = '8px 10px';
+            empty.style.cursor = 'default';
+            grid.appendChild(empty);
+            return;
+        }
+
+        grid.style.gridTemplateColumns = 'repeat(' + width + ', 36px)';
+
+        const byCell = new Map();
+        for (const entity of (view.entities || [])) {
+            if (entity.x === null || entity.y === null) continue;
+            const key = entity.x + ',' + entity.y;
+            if (!byCell.has(key)) byCell.set(key, []);
+            byCell.get(key).push(entity);
+        }
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const distance = Math.max(Math.abs(x - actor.x), Math.abs(y - actor.y));
+                const cell = el('div', 'cell');
+                if (distance <= 1) cell.classList.add('near');
+                if (distance > sight) cell.classList.add('dark');
+                if (selected && selected.x === x && selected.y === y) cell.classList.add('selected');
+
+                const occupants = byCell.get(x + ',' + y) || [];
+
+                if (x === actor.x && y === actor.y) {
+                    cell.classList.add('actor');
+                    cell.textContent = '@';
+                    cell.title = ['你'].concat(occupants.map(e => e.name)).join('、');
+                    if (occupants.length) {
+                        cell.appendChild(el('span', 'more', '+' + occupants.length));
+                    }
+                } else if (distance > sight) {
+                    cell.textContent = '?';
+                } else if (occupants.length) {
+                    cell.classList.add(occupants[0].kind);
+                    cell.textContent = shortName(occupants[0].name);
+                    cell.title = occupants.map(e => e.name + (e.summary ? '（' + e.summary + '）' : '')).join('、');
+                    if (occupants.length > 1) {
+                        cell.appendChild(el('span', 'more', '+' + (occupants.length - 1)));
+                    }
+                }
+
+                cell.addEventListener('click', () => {
+                    selected = { x, y };
+                    renderGrid(width, height, actor, sight);
+                    loadCell(x, y);
+                });
+
+                grid.appendChild(cell);
+            }
+        }
+    }
+
+    async function loadCell(x, y) {
+        previewBody.innerHTML = '';
+        previewBody.appendChild(el('span', 'empty', '加载中…'));
+
+        let data;
+        try {
+            data = await (await fetch('/api/cell?x=' + x + '&y=' + y)).json();
+        } catch (err) {
+            previewBody.innerHTML = '';
+            previewBody.appendChild(el('span', 'empty', '预览失败'));
+            return;
+        }
+
+        previewBody.innerHTML = '';
+
+        const title = (data.space || '?') + ' (' + data.x + ',' + data.y + ')'
+            + (data.distance >= 0 ? ' · 距离 ' + data.distance : '');
+        previewBody.appendChild(el('div', 'group-label', title));
+
+        if (!data.visible) {
+            previewBody.appendChild(el('span', 'empty', '看不清（视距外）'));
+            return;
+        }
+        if (!data.entities || data.entities.length === 0) {
+            previewBody.appendChild(el('span', 'empty', '空的'));
+            return;
+        }
+
+        for (const entity of data.entities) {
+            const buttons = [miniButton('查看', 'look ' + entity.name)];
+            const near = entity.distance >= 0 && entity.distance <= 1;
+            if (near && entity.kind === 'item') buttons.push(miniButton('拿', 'take ' + entity.name));
+            if (near && entity.kind === 'creature') buttons.push(miniButton('打', 'attack ' + entity.name));
+            previewBody.appendChild(entityRow(entity, buttons));
+        }
+    }
+
+    function renderInventory() {
+        handList.innerHTML = '';
+        bagList.innerHTML = '';
+
+        const hand = view.hand || [];
+        const bag = view.bag || [];
+
+        if (hand.length === 0) handList.appendChild(el('span', 'empty', '空手'));
+        for (const item of hand) {
+            handList.appendChild(entityRow(item, [
+                miniButton('查看', 'look ' + item.name),
+                miniButton('收进背包', 'stow ' + item.name),
+                miniButton('放下', 'drop ' + item.name)
+            ]));
+        }
+
+        if (bag.length === 0) bagList.appendChild(el('span', 'empty', '背包是空的'));
+        for (const item of bag) {
+            bagList.appendChild(entityRow(item, [
+                miniButton('查看', 'look ' + item.name),
+                miniButton('拿在手上', 'hold ' + item.name)
+            ]));
+        }
+    }
+
+    function renderCommands() {
+        cmdList.innerHTML = '';
+        for (const usage of (view.commands || [])) {
+            const chip = el('span', 'chip', usage);
+            chip.title = '点击填入命令';
+            chip.addEventListener('click', () => {
+                input.value = usage.split(' ')[0] + ' ';
+                input.focus();
+            });
+            cmdList.appendChild(chip);
+        }
     }
 
     async function send(command) {
@@ -69,6 +344,7 @@
         } catch (err) {
             append('请求失败: ' + err, 'err');
         }
+        await refresh();
     }
 
     document.getElementById('form').addEventListener('submit', event => {
@@ -80,9 +356,13 @@
     });
 
     document.getElementById('reset').addEventListener('click', async () => {
+        selected = null;
         const response = await fetch('/api/reset', { method: 'POST' });
         append(await response.text(), 'msg');
+        await refresh();
     });
+
+    refresh();
 </script>
 </body>
 </html>

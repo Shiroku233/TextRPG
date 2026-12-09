@@ -1,0 +1,5 @@
+# 夹具：实例只覆盖一个属性，其余应当来自原型表。
+- prototype: goblin
+  name: 弱哥布林
+  attrs:
+    hp: 3

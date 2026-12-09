@@ -1,15 +1,13 @@
-# 初始世界内容。
+# 初始世界内容（实例）。
 #
-# 每个条目四个字段：
-#   prototype —— 原型键，表示"这是哪一类东西"。玩家靠它识别，将来接原型表也用它。
-#   name      —— 显示名。玩家输入的目标名按它匹配。
-#   at        —— 所在空间的显示名，可省略（省略 = 不在任何地方）。
-#                可以引用文件里靠后定义的实体，加载器分两趟解析。
-#   attrs     —— 属性初值，可省略。
+# 属性来自两处：
+#   content/prototypes.yaml   这一类的默认值（hp、质量、阵营、速度……）
+#   attrs                     只写**这一只**的差异；省略 = 完全用默认值
 #
-# 不写 id：id 由 World 按创建顺序分配。数据里写 id 会让内容和世界内部状态耦合。
+# 位置（at / x / y）永远属于实例 —— 同一个原型会出现在任何地方。
+# 想改某类生物的普遍属性，去 prototypes.yaml，不要在这里逐个改。
 
-# 一个空间。空间也是普通实体，没有专门的类型。
+# 一个空间。网格尺寸来自 place/room 的默认值。
 - prototype: place/room
   name: 空地
   attrs:
@@ -18,41 +16,61 @@
 - prototype: player
   name: 玩家
   at: 空地
-  attrs:
-    strength: 6
-    hp: 20
+  x: 3
+  y: 4
 
+# 与玩家相邻（距离 1），够得着
 - prototype: goblin
   name: 哥布林
   at: 空地
-  attrs:
-    hp: 10
-    defense: 2
+  x: 4
+  y: 4
 
+# 距离 3：看得见，但够不着（近战）
 - prototype: slime
   name: 史莱姆
   at: 空地
-  attrs:
-    hp: 5
-    defense: 1
+  x: 6
+  y: 6
+
+# 距离 4：超出投掷射程（射程 3），用来验证距离上限
+- prototype: dummy
+  name: 稻草人
+  at: 空地
+  x: 7
+  y: 7
 
 # 一件可以被折断、被点燃的物品。
-# prototype 目前只是个标签，不需要预先注册。
 - prototype: item/stick
   name: 木棍
   at: 空地
-  attrs:
-    mass: 0.3
-    toughness: 4
-    ignition_point: 300
-    sharpness: 0
+  x: 3
+  y: 5
 
 # 锋利物品：用它攻击会额外触发 combat.strike.edge。
-# EDGE 由 capabilities/core.yaml 从 sharpness 推导，伤害 = sharpness * 0.8。
 - prototype: item/knife
   name: 匕首
   at: 空地
-  attrs:
-    mass: 0.2
-    toughness: 6
-    sharpness: 5
+  x: 2
+  y: 3
+
+# 轻的石子：可以投掷。伤害 = 质量 * 30 = 3。
+- prototype: item/stone
+  name: 石子
+  at: 空地
+  x: 3
+  y: 3
+
+# 重的石头：能拿起来，但扔不动（mass >= 1 触发 HEAVY 能力）。
+- prototype: item/boulder
+  name: 石头
+  at: 空地
+  x: 4
+  y: 3
+
+# 易碎品：fragile 让它获得 FRAGILE 能力，打碎规则只认这个能力。
+- prototype: item/bottle
+  name: 玻璃瓶
+  at: 空地
+  x: 2
+  y: 4

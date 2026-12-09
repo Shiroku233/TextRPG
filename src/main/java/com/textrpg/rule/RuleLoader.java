@@ -50,7 +50,11 @@ public final class RuleLoader {
             Effect.MODIFY_ATTR, List.of("target", "key", "value"),
             Effect.ATTR_ADD, List.of("target", "key", "value"),
             Effect.ENT_CREATE, List.of("prototype", "name"),
-            Effect.MOVE, List.of("target", "to"));
+            Effect.ENT_DESTROY, List.of("target"),
+            Effect.MOVE, List.of("target", "to"),
+            Effect.NARRATE, List.of("text"),
+            Effect.STATUS_ADD, List.of("target", "status", "duration"),
+            Effect.STATUS_REMOVE, List.of("target", "status"));
 
     private RuleLoader() {}
 
@@ -69,6 +73,63 @@ public final class RuleLoader {
         }
         return rules;
     }
+
+    /**
+     * 从索引文件加载一整套规则。
+     * <p>
+     * 索引形如：
+     * <pre>
+     * files:
+     *   - combat.yaml
+     *   - item.yaml
+     * </pre>
+     * 为什么用索引而不是扫描目录：打进 jar 之后目录不可枚举。
+     * 好处是**加一个规则文件只改索引，不用改 Java**。
+     * <p>
+     * 跨文件的 id 也查重：两个文件写同一个 id，玩家会看到哪一条生效说不清。
+     */
+    public static List<Rule> loadSet(String indexResource) {
+        List<String> files = readIndex(indexResource);
+        if (files.isEmpty()) {
+            throw new ContentException(indexResource, 0, "索引里没有任何规则文件");
+        }
+
+        String base = indexResource.substring(0, indexResource.lastIndexOf('/') + 1);
+        List<Rule> all = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+
+        for (String file : files) {
+            String resource = base + file;
+            for (Rule rule : load(resource)) {
+                if (!ids.add(rule.id())) {
+                    throw new ContentException(resource, 0,
+                            "规则 id 与其它文件重复: " + rule.id());
+                }
+                all.add(rule);
+            }
+        }
+        return all;
+    }
+
+    private static List<String> readIndex(String resource) {
+        try (InputStream in = RuleLoader.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new ContentException(resource, 0, "资源不存在（检查路径与 resources 目录）");
+            }
+            RuleIndex index = Yaml.MAPPER.readValue(in, RuleIndex.class);
+            return (index == null || index.files() == null) ? List.of() : index.files();
+        } catch (JsonProcessingException ex) {
+            JsonLocation loc = ex.getLocation();
+            throw new ContentException(resource,
+                    loc == null ? 0 : loc.getLineNr(),
+                    ex.getOriginalMessage(), ex);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    /** 索引文件的形状。 */
+    record RuleIndex(List<String> files) {}
 
     private static List<RawRule> read(String resource) {
         try (InputStream in = RuleLoader.class.getResourceAsStream(resource)) {

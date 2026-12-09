@@ -25,3 +25,15 @@
   when: "hasAttr($self, 'ignition_point')"
   params:
     ignitionPoint: "= attr($self, 'ignition_point', 0.0)"
+
+# 太重：拿得动，但扔不动。投掷规则用它把大石头挡回去。
+# 阈值是内容，不是引擎常量 —— 想改手感只改这里。
+- key: HEAVY
+  when: "attr($self, 'mass', 0.0) >= 1.0"
+  params:
+    mass: "= attr($self, 'mass', 0.0)"
+
+# 易碎：打碎规则只认这个能力，不认具体是什么东西。
+# 以后加"陶罐""蛋壳"，只要写 fragile: true 就能被打碎。
+- key: FRAGILE
+  when: "attr($self, 'fragile', false) == true"

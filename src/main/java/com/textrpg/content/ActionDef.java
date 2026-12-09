@@ -7,12 +7,18 @@ package com.textrpg.content;
  * @param label       中文名，用于提示
  * @param needsTarget 是否需要目标
  * @param itemMode    是否需要物品：不需要 / 可选 / 必须
+ * @param extra       目标之后的额外一个参数的名字，例如命名动作的"新名字"；没有则为 null
+ * @param cost        执行一次消耗多少秒；缺省 0（不花时间）
  */
-public record ActionDef(String key, String label, boolean needsTarget, ItemMode itemMode) {
+public record ActionDef(String key, String label, boolean needsTarget,
+                        ItemMode itemMode, String extra, int cost) {
 
     public ActionDef {
         if (itemMode == null) {
             itemMode = ItemMode.NONE;
+        }
+        if (cost < 0) {
+            cost = 0;
         }
     }
 
@@ -29,6 +35,17 @@ public record ActionDef(String key, String label, boolean needsTarget, ItemMode 
         if (needsTarget) {
             sb.append(" <目标>");
         }
+        if (extra != null && !extra.isBlank()) {
+            sb.append(" <").append(extra).append(">");
+        }
         return sb.toString();
+    }
+
+    /** 这个动作一共要几个词。 */
+    public int tokenCount() {
+        int count = needsTarget ? 2 : 1;
+        if (itemMode != ItemMode.NONE) count++;
+        if (extra != null && !extra.isBlank()) count++;
+        return count;
     }
 }
