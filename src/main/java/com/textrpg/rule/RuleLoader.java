@@ -4,14 +4,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.textrpg.component.Effect;
 import com.textrpg.content.ContentException;
+import com.textrpg.content.Yaml;
 import com.textrpg.content.EffectSpec;
 import com.textrpg.expr.Expr;
 import com.textrpg.expr.ExprException;
 import com.textrpg.expr.ExprParser;
+import com.textrpg.expr.Exprs;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,7 +35,6 @@ import java.util.Set;
  */
 public final class RuleLoader {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final TypeReference<List<RawRule>> RULE_LIST = new TypeReference<>() {};
 
     /**
@@ -50,7 +49,8 @@ public final class RuleLoader {
     private static final Map<String, List<String>> REQUIRED_PARAMS = Map.of(
             Effect.MODIFY_ATTR, List.of("target", "key", "value"),
             Effect.ATTR_ADD, List.of("target", "key", "value"),
-            Effect.ENT_CREATE, List.of("prototype", "name"));
+            Effect.ENT_CREATE, List.of("prototype", "name"),
+            Effect.MOVE, List.of("target", "to"));
 
     private RuleLoader() {}
 
@@ -75,7 +75,7 @@ public final class RuleLoader {
             if (in == null) {
                 throw new ContentException(resource, 0, "资源不存在（检查路径与 resources 目录）");
             }
-            return YAML.readValue(in, RULE_LIST);
+            return Yaml.MAPPER.readValue(in, RULE_LIST);
         } catch (JsonProcessingException ex) {
             JsonLocation loc = ex.getLocation();
             throw new ContentException(resource,
@@ -160,26 +160,12 @@ public final class RuleLoader {
      * {@code when} 不需要前缀——它的语法位置已经决定了它必须是布尔表达式。
      */
     private static Expr toExpr(String resource, String ruleId, String field, Object value) {
-        if (value instanceof String s) {
-            if (s.startsWith("=")) {
-                return parseExpr(resource, ruleId, field, s.substring(1).trim());
-            }
-            return new Expr.Lit(s);
+        try {
+            return Exprs.fromYaml(value);
+        } catch (ExprException ex) {
+            throw new ContentException(resource, 0,
+                    "规则 " + ruleId + " 的 " + field + " 表达式错误: " + ex.getMessage(), ex);
         }
-        if (value instanceof Number n) {
-            return new Expr.Lit(n.doubleValue());
-        }
-        if (value instanceof Map<?, ?> map) {
-            // YAML 的嵌套 map，例如 ENT_CREATE 的 attrs。
-            // 叶子仍按上面的规则处理，所以里面可以写 "= attr(...)"。
-            Map<String, Expr> entries = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                String key = String.valueOf(entry.getKey());
-                entries.put(key, toExpr(resource, ruleId, field + "." + key, entry.getValue()));
-            }
-            return new Expr.Obj(entries);
-        }
-        return new Expr.Lit(value);
     }
 
     private static Expr parseExpr(String resource, String ruleId, String field, String source) {

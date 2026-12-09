@@ -1,0 +1,17 @@
+package com.textrpg.content;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+
+/**
+ * 全项目共用的 YAML 解析器。
+ * <p>
+ * 配置只应该有一处：之前 ContentLoader 和 RuleLoader 各自 new 一份，
+ * 迟早会漂移（一边开了某特性、另一边没开）。
+ */
+public final class Yaml {
+
+    public static final ObjectMapper MAPPER = new ObjectMapper(new YAMLFactory());
+
+    private Yaml() {}
+}

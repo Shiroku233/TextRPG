@@ -3,8 +3,6 @@ package com.textrpg.content;
 import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.textrpg.component.Entity;
 import com.textrpg.game.World;
 
@@ -31,7 +29,6 @@ import java.util.Map;
  */
 public final class ContentLoader {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final TypeReference<List<EntitySpec>> ENTITY_LIST = new TypeReference<>() {};
 
     private ContentLoader() {}
@@ -54,6 +51,11 @@ public final class ContentLoader {
             applyAttrs(resource, i, e, spec.attrs());
             created.add(e);
         }
+
+        // 分两趟：第一趟建完所有实体，第二趟才放位置。
+        // 否则 "at" 引用文件里靠后的实体时会找不到。
+        placeAll(world, resource, specs, created);
+
         return created;
     }
 
@@ -62,7 +64,7 @@ public final class ContentLoader {
             if (in == null) {
                 throw new ContentException(resource, 0, "资源不存在（检查路径与 resources 目录）");
             }
-            return YAML.readValue(in, ENTITY_LIST);
+            return Yaml.MAPPER.readValue(in, ENTITY_LIST);
         } catch (JsonProcessingException ex) {
             // 解析错误：Jackson 能给出真实行号
             JsonLocation loc = ex.getLocation();
@@ -81,6 +83,34 @@ public final class ContentLoader {
         }
         if (spec.name() == null || spec.name().isBlank()) {
             throw new ContentException(resource, 0, "第 " + (index + 1) + " 条缺少 name");
+        }
+    }
+
+    /**
+     * 按 {@code at} 把实体放进所在空间。
+     * <p>
+     * {@code at} 用的是显示名，所以必须唯一匹配 —— 重名会让"放在哪"变得不确定，
+     * 这种含糊必须在加载期报出来，而不是运行时随机落在某一个上。
+     */
+    private static void placeAll(World world, String resource,
+                                 List<EntitySpec> specs, List<Entity> created) {
+        for (int i = 0; i < specs.size(); i++) {
+            String at = specs.get(i).at();
+            if (at == null || at.isBlank()) continue;
+
+            List<Entity> hits = world.findByName(at);
+            if (hits.size() != 1) {
+                throw new ContentException(resource, 0,
+                        "第 " + (i + 1) + " 条的 at=\"" + at + "\" 应当唯一匹配一个实体，实际匹配 "
+                                + hits.size() + " 个");
+            }
+
+            Entity space = hits.get(0);
+            if (space == created.get(i)) {
+                throw new ContentException(resource, 0,
+                        "第 " + (i + 1) + " 条不能把自己当作所在空间");
+            }
+            world.move(created.get(i), space);
         }
     }
 

@@ -18,6 +18,7 @@ public class Applicator {
                 case Change.SetAttr c -> world.setEntityAttr(c.target(), c.key(), c.value());
                 case Change.AddAttr c -> applyAdd(c);
                 case Change.CreateEntity c -> create(c);
+                case Change.Move c -> world.move(c.target(), c.destination());
             }
         }
     }
@@ -40,10 +41,24 @@ public class Applicator {
         world.setEntityAttr(c.target(), key, base + delta);
     }
 
-    /** 创建实体并把 attrs 一次性写进去。 */
+    /**
+     * 创建实体：先继承来源实体的属性与位置，再用 attrs 覆盖。
+     * <p>
+     * 顺序不能反：如果先写 attrs 再继承，覆盖值会被继承值盖掉。
+     * 位置继承让"折断木棍"得到的断木棍落在原木棍所在的地方，
+     * 而不是凭空消失在一个没有位置的虚空里。
+     */
     private void create(Change.CreateEntity c)
     {
         Entity entity = world.createEntity(c.name(), c.prototype());
+
+        if (c.derivedFrom() != null) {
+            for (var entry : c.derivedFrom().attrs().entrySet()) {
+                entity.setAttr(entry.getKey(), entry.getValue());
+            }
+            world.locationOf(c.derivedFrom()).ifPresent(space -> world.move(entity, space));
+        }
+
         for (var entry : c.attrs().entrySet()) {
             entity.setAttr(entry.getKey(), entry.getValue());
         }

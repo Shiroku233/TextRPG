@@ -1,7 +1,8 @@
 package com.textrpg;
 
 import com.textrpg.component.Intent;
-import com.textrpg.engine.CapabilityModifier;
+import com.textrpg.capability.CapabilityLoader;
+import com.textrpg.engine.CapabilityDeriver;
 import com.textrpg.expr.EvalContext;
 import com.textrpg.expr.ExprEvaluator;
 import com.textrpg.component.Entity;
@@ -32,7 +33,9 @@ class SpecConformanceTest {
         goblin.setAttr("hp", 10);
 
         Intent intent = new Intent(player, null, "attack", goblin);
-        return new EvalContext(world, intent, new CapabilityModifier().modify(intent), new Random(1));
+        CapabilityDeriver deriver = new CapabilityDeriver(
+                CapabilityLoader.load("/capabilities/core.yaml"), new Random(1));
+        return new EvalContext(world, intent, deriver.derive(world, intent), new Random(1));
     }
 
     private Object eval(String source) {

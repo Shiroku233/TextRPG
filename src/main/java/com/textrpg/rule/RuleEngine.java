@@ -1,30 +1,38 @@
 package com.textrpg.rule;
 
+import com.textrpg.capability.CapabilityLoader;
 import com.textrpg.capability.CapabilitySet;
 import com.textrpg.component.Change;
 import com.textrpg.component.Effect;
 import com.textrpg.component.Intent;
-import com.textrpg.engine.*;
+import com.textrpg.content.EffectSpec;
+import com.textrpg.engine.CapabilityDeriver;
+import com.textrpg.engine.Expander;
+import com.textrpg.engine.HandleResult;
+import com.textrpg.engine.Inspector;
+import com.textrpg.engine.Resolver;
 import com.textrpg.expr.EvalContext;
 import com.textrpg.expr.ExprEvaluator;
 import com.textrpg.game.World;
-import com.textrpg.content.EffectSpec;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 /**
- * 管线编排：动作过滤 → 能力快照 → 条件求值 → 效果展开 → 变更。
+ * 管线编排：动作过滤 → 能力推导 → 条件求值 → 效果展开 → 变更。
  * <p>
- * 规则现在来自数据（RuleLoader），这里只负责跑。
+ * 规则来自 {@code rules/*.yaml}，能力来自 {@code capabilities/*.yaml}，
+ * 两者都是数据；这里只负责跑。
  */
 public class RuleEngine {
 
+    private static final String CAPABILITIES_RESOURCE = "/capabilities/core.yaml";
+
     private final List<Rule> rules;
     private final Random random;
+    private final CapabilityDeriver capabilityDeriver;
 
-    private final CapabilityModifier capModifier = new CapabilityModifier();
     private final ExprEvaluator evaluator = new ExprEvaluator();
     private final Inspector inspector = new Inspector(evaluator);
     private final Expander expander = new Expander(evaluator);
@@ -42,6 +50,9 @@ public class RuleEngine {
     private RuleEngine(List<Rule> rules, Random random) {
         this.rules = rules;
         this.random = random;
+        // 能力表很小，随引擎加载；将来若支持内容包，再改成注入。
+        this.capabilityDeriver = new CapabilityDeriver(
+                CapabilityLoader.load(CAPABILITIES_RESOURCE), random);
     }
 
     public HandleResult handle(World world, Intent intent) {
@@ -53,8 +64,8 @@ public class RuleEngine {
             return HandleResult.unknownAction(intent.action());
         }
 
-        // 1. 能力快照（按实体区分）
-        CapabilitySet caps = capModifier.modify(intent);
+        // 1. 能力推导（数据驱动，按实体分开）
+        CapabilitySet caps = capabilityDeriver.derive(world, intent);
 
         // 2. 条件求值
         EvalContext ctx = new EvalContext(world, intent, caps, random);
@@ -65,12 +76,10 @@ public class RuleEngine {
 
         // 3. 效果展开 → 变更
         List<Change> changes = new ArrayList<>();
-        for (Rule rule : passed)
-        {
+        for (Rule rule : passed) {
             for (EffectSpec spec : rule.effects()) {
                 Effect effect = expander.expand(spec, ctx);
-                Change change = resolver.resolve(rule,effect);
-                changes.add(change);
+                changes.add(resolver.resolve(rule, effect));
             }
         }
 

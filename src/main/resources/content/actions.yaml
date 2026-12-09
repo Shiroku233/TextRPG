@@ -1,0 +1,33 @@
+# 动作词表：引擎认识哪些动词，以及它们的输入形状。
+#
+# 约束：规则里出现的 action 必须在这里登记，否则启动时报错
+#       （见 Session 的启动校验）。
+
+- key: attack
+  label: 攻击
+  needsTarget: true
+  itemMode: OPTIONAL     # 徒手或持械都行
+
+- key: break
+  label: 折断
+  needsTarget: true
+  itemMode: NONE
+
+- key: ignite
+  label: 点燃
+  needsTarget: true
+  itemMode: NONE
+
+- key: look
+  label: 查看
+  needsTarget: false     # 有目标看目标，没目标看四周
+
+- key: take
+  label: 拿起
+  needsTarget: true
+  itemMode: NONE
+
+- key: drop
+  label: 放下
+  needsTarget: true
+  itemMode: NONE

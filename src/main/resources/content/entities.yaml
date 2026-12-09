@@ -1,26 +1,37 @@
 # 初始世界内容。
 #
-# 每个条目三个字段：
+# 每个条目四个字段：
 #   prototype —— 原型键，表示"这是哪一类东西"。玩家靠它识别，将来接原型表也用它。
 #   name      —— 显示名。玩家输入的目标名按它匹配。
+#   at        —— 所在空间的显示名，可省略（省略 = 不在任何地方）。
+#                可以引用文件里靠后定义的实体，加载器分两趟解析。
 #   attrs     —— 属性初值，可省略。
 #
 # 不写 id：id 由 World 按创建顺序分配。数据里写 id 会让内容和世界内部状态耦合。
 
+# 一个空间。空间也是普通实体，没有专门的类型。
+- prototype: place/room
+  name: 空地
+  attrs:
+    description: 一片长着杂草的空地
+
 - prototype: player
   name: 玩家
+  at: 空地
   attrs:
     strength: 6
     hp: 20
 
 - prototype: goblin
   name: 哥布林
+  at: 空地
   attrs:
     hp: 10
     defense: 2
 
 - prototype: slime
   name: 史莱姆
+  at: 空地
   attrs:
     hp: 5
     defense: 1
@@ -29,9 +40,19 @@
 # prototype 目前只是个标签，不需要预先注册。
 - prototype: item/stick
   name: 木棍
+  at: 空地
   attrs:
     mass: 0.3
     toughness: 4
     ignition_point: 300
     sharpness: 0
 
+# 锋利物品：用它攻击会额外触发 combat.strike.edge。
+# EDGE 由 capabilities/core.yaml 从 sharpness 推导，伤害 = sharpness * 0.8。
+- prototype: item/knife
+  name: 匕首
+  at: 空地
+  attrs:
+    mass: 0.2
+    toughness: 6
+    sharpness: 5

@@ -1,7 +1,8 @@
 package com.textrpg;
 
+import com.textrpg.capability.CapabilityLoader;
 import com.textrpg.component.Intent;
-import com.textrpg.engine.CapabilityModifier;
+import com.textrpg.engine.CapabilityDeriver;
 import com.textrpg.expr.EvalContext;
 import com.textrpg.expr.ExprException;
 import com.textrpg.expr.ExprEvaluator;
@@ -37,7 +38,9 @@ class ExprTest {
         goblin.setAttr("defense", 2);
 
         Intent intent = new Intent(player, null, "attack", goblin);
-        return new EvalContext(world, intent, new CapabilityModifier().modify(intent), new Random(42));
+        CapabilityDeriver deriver = new CapabilityDeriver(
+                CapabilityLoader.load("/capabilities/core.yaml"), new Random(42));
+        return new EvalContext(world, intent, deriver.derive(world, intent), new Random(42));
     }
 
     private Object eval(String source) {

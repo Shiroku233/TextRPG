@@ -26,7 +26,12 @@ public class Resolver {
             case Effect.ENT_CREATE -> new Change.CreateEntity(
                     (String) params.get("prototype"),
                     (String) params.get("name"),
+                    (Entity) params.get("derivedFrom"),
                     attrsOf(params.get("attrs")));
+
+            case Effect.MOVE -> new Change.Move(
+                    (Entity) params.get("target"),
+                    (Entity) params.get("to"));
 
             default -> throw new IllegalArgumentException("unknown effect: " + effect.op());
         };

@@ -1,0 +1,56 @@
+package com.textrpg;
+
+import com.textrpg.content.ActionCatalog;
+import com.textrpg.content.ActionDef;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 动作词表：输入合法性元数据的来源。
+ */
+class ActionCatalogTest {
+
+    private static ActionCatalog catalog() {
+        return ActionCatalog.load("/content/actions.yaml");
+    }
+
+    @Test
+    void loadsKnownActions() {
+        ActionCatalog catalog = catalog();
+
+        assertTrue(catalog.find("attack").isPresent());
+        assertTrue(catalog.find("break").isPresent());
+        assertTrue(catalog.find("ignite").isPresent());
+        assertFalse(catalog.find("dance").isPresent());
+    }
+
+    @Test
+    void usageIsGeneratedFromMetadata() {
+        ActionDef attack = catalog().find("attack").orElseThrow();
+        ActionDef breakStick = catalog().find("break").orElseThrow();
+
+        assertEquals("attack [物品] <目标>", attack.usage(), "attack 的物品是可选的");
+        assertEquals("break <目标>", breakStick.usage(), "break 不需要物品");
+        assertEquals("攻击", attack.label());
+    }
+
+    @Test
+    void helpListsEveryAction() {
+        String help = catalog().help();
+
+        assertTrue(help.contains("attack [物品] <目标>"), help);
+        assertTrue(help.contains("break <目标>"), help);
+        assertTrue(help.contains("ignite <目标>"), help);
+    }
+
+    @Test
+    void unknownActionInRulesIsRejectedAtStartup() {
+        // 词表与规则必须一致，否则玩家会看到"这个动词没反应"
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.textrpg.content.ContentException.class,
+                () -> catalog().requireKnown(java.util.List.of("attack", "dance")));
+    }
+}

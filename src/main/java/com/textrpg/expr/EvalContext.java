@@ -1,6 +1,7 @@
 package com.textrpg.expr;
 
 import com.textrpg.capability.CapabilitySet;
+import com.textrpg.component.Entity;
 import com.textrpg.component.Intent;
 import com.textrpg.game.World;
 
@@ -10,9 +11,6 @@ import java.util.Random;
  * 表达式求值时的环境：表达式"能看到什么"。
  * <p>
  * 没有它，表达式只能算常量：{@code $target} 没人提供，能力表查不到，随机数没有来源。
- * <p>
- * 它是原 {@code Rule.Ctx} 的升级版：Ctx 里本来就装着 world/intent/caps，
- * 这次只是把 capList 换成按实体区分的 CapabilitySet，并补上随机源。
  */
 public final class EvalContext {
 
@@ -20,18 +18,30 @@ public final class EvalContext {
     private final Intent intent;
     private final CapabilitySet capabilities;
     private final Random random;
+    private final Entity self;
 
+    /** 规则求值用：没有 {@code $self}。 */
     public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random) {
+        this(world, intent, capabilities, random, null);
+    }
+
+    /**
+     * 能力推导用：多一个 {@code $self}，指向"正在被推导的这个实体"。
+     * <p>
+     * 注意推导期 {@code capabilities} 是空的——能力条件不能依赖其它能力，
+     * 否则要处理"谁先算"的循环。要依赖就得多轮推导，目前不做。
+     */
+    public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random, Entity self) {
         this.world = world;
         this.intent = intent;
         this.capabilities = capabilities;
         this.random = random;
+        this.self = self;
     }
 
     /**
      * 解析 {@code $xxx} 变量。
      * <p>
-     * 只暴露四个：$actor / $item / $target / $world。
      * 变量表故意很小 —— 表达式能碰到的东西越多，规则越难分析。
      */
     public Object variable(String name) {
@@ -39,6 +49,7 @@ public final class EvalContext {
             case "actor" -> intent.actor();
             case "item" -> intent.item();
             case "target" -> intent.target();
+            case "self" -> self;
             case "world" -> world;
             default -> throw new ExprException("未知变量: $" + name, 0);
         };

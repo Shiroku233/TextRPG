@@ -1,6 +1,8 @@
 package com.textrpg.component;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class Entity
@@ -19,6 +21,16 @@ public class Entity
     public int id(){return this.id;}
     public String name(){return this.name;}
     public String prototype(){return this.prototype;}
+
+    /**
+     * 属性的只读快照，供复制与调试。
+     * <p>
+     * 用 unmodifiableMap 而不是 Map.copyOf：后者遇到 null 值会抛 NPE，
+     * 而 setAttr 是允许存 null 的（"没有值"和"值为零"不同）。
+     */
+    public Map<String,Object> attrs(){
+        return Collections.unmodifiableMap(new LinkedHashMap<>(attrs));
+    }
 
     //获取属性
     public Object attr(String key){return attrs.get(key);}

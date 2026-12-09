@@ -17,9 +17,17 @@ public record Effect(String op, Map<String,Object> params) {
     public static final String ATTR_ADD = "ATTR_ADD";
 
     /**
-     * 在世界上创建新实体。params 需要 prototype / name，可选 attrs。
+     * 在世界上创建新实体。params 需要 prototype / name，可选 derivedFrom 与 attrs。
      * <p>
+     * {@code derivedFrom} 是一个实体：先复制它的全部属性与位置，再用 attrs 覆盖。
      * attrs 是嵌套 map，叶子按 {@code =} 约定决定是表达式还是字面量。
      */
     public static final String ENT_CREATE = "ENT_CREATE";
+
+    /**
+     * 移动实体。params 需要 target / to。
+     * <p>
+     * {@code to} 是新的父空间（实体）；为 null 表示从任何地方拿出来。
+     */
+    public static final String MOVE = "MOVE";
 }

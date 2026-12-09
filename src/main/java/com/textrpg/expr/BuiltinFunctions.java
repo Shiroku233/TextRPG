@@ -21,6 +21,7 @@ import java.util.Optional;
  *   <li>{@code hasCap(e, key)} —— 能力是否存在</li>
  *   <li>{@code capParam(e, key, param)} —— 取能力参数</li>
  *   <li>{@code min(a, b)} / {@code max(a, b)} / {@code clamp(v, lo, hi)}</li>
+ *   <li>{@code location(e)} —— 实体所在的空间；不在任何地方时为 null</li>
  *   <li>{@code roll()} —— [0,1) 随机数</li>
  * </ul>
  */
@@ -41,6 +42,11 @@ public final class BuiltinFunctions {
                 yield Math.max(Values.num(args.get(0), name), Values.num(args.get(1), name));
             }
             case "clamp" -> clamp(args);
+            case "location" -> {
+                arity(name, args, 1, 1);
+                Entity entity = Values.entity(args.get(0), name);
+                yield (entity == null) ? null : ctx.world().locationOf(entity).orElse(null);
+            }
             case "roll" -> {
                 arity(name, args, 0, 0);
                 yield ctx.random().nextDouble();

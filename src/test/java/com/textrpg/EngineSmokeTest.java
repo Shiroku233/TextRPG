@@ -53,7 +53,7 @@ class EngineSmokeTest {
         assertTrue(result.isOk(), "应当有一条规则命中");
         new Applicator(world).apply(result.changes());
 
-        assertEquals(4.0, goblin.attr("hp", 0.0), 1e-9, "10 - 6 = 4");
+        assertEquals(6.0, goblin.attr("hp", 0.0), 1e-9, "10 - max(0, 6 - 2) = 6");
     }
 
     @Test

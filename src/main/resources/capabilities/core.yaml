@@ -1,0 +1,27 @@
+# 能力定义：属性/状态满足条件，就获得对应能力。
+#
+# 这是"能力由属性推导"的数据形式（不完备项 I-5 的落地）。
+#
+# 语法与规则一致：
+#   when   —— 布尔表达式（语法位置决定，不需要前缀）
+#   params —— 值默认是字面量，以 "=" 开头才是表达式
+#
+# 条件里的 $self 指"正在被推导的这个实体"。
+# 注意：推导期能力表是空的，所以条件里不要用 hasCap —— 那会形成"谁先算"的循环。
+
+- key: ATTACK
+  when: "hasAttr($self, 'strength')"
+  params:
+    damage: "= attr($self, 'strength', 0.0)"
+
+- key: EDGE
+  when: "attr($self, 'sharpness', 0.0) > 0"
+  params:
+    damage: "= attr($self, 'sharpness', 0.0) * 0.8"
+
+# 可燃：有燃点就说明能烧。规则里终于可以直接写 hasCap($target, 'IGNITABLE')，
+# 不必再退回去判断 ignition_point 属性。
+- key: IGNITABLE
+  when: "hasAttr($self, 'ignition_point')"
+  params:
+    ignitionPoint: "= attr($self, 'ignition_point', 0.0)"

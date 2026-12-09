@@ -14,8 +14,11 @@ import java.util.Map;
  * 还要求数值是 Double。这些都不该让外部格式承担，所以中间隔这一层。
  * <p>
  * 字段名必须与 YAML 里的键一致。Jackson 按 record 组件名绑定，不需要注解。
+ *
+ * @param at 所在空间的显示名；为空表示"不在任何地方"（世界里的孤儿实体）。
+ *           允许引用文件里后面才定义的实体，加载器分两趟解析。
  */
-public record EntitySpec(String prototype, String name, Map<String, Object> attrs) {
+public record EntitySpec(String prototype, String name, String at, Map<String, Object> attrs) {
 
     public EntitySpec {
         // YAML 省略 attrs 时 Jackson 传 null，这里兜底成空表。

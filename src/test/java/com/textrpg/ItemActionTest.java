@@ -126,9 +126,20 @@ class ItemActionTest {
         Entity half = byName(world, "断木棍");
 
         assertEquals("item/stick", half.prototype());
-        assertEquals(0.15, half.attr("mass", 0.0), 1e-9, "0.3 * 0.5");
-        assertEquals(4.0, half.attr("toughness", 0.0), 1e-9, "从原物继承");
-        assertEquals(1.0, half.attr("sharpness", 0.0), 1e-9, "字面量");
+        assertEquals(0.15, half.attr("mass", 0.0), 1e-9, "覆盖：0.3 * 0.5");
+        assertEquals(1.0, half.attr("sharpness", 0.0), 1e-9, "覆盖：字面量");
+        assertEquals(4.0, half.attr("toughness", 0.0), 1e-9, "继承：原物的 toughness");
+        assertEquals(300.0, half.attr("ignition_point", 0.0), 1e-9,
+                "继承：原物的燃点 —— 没有它，断木棍点不着");
+    }
+
+    @Test
+    void brokenHalfIsNotItselfBroken() {
+        World world = world();
+        act(world, "break", "木棍");
+
+        // broken 是同一批效果里才写到原物上的，派生发生在写入之前，所以新的一段是完好的
+        assertEquals(null, byName(world, "断木棍").attr("broken"));
     }
 
     @Test

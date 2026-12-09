@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TextRPG</title>
+    <style>
+        :root { color-scheme: dark; }
+        body {
+            margin: 0; padding: 24px;
+            background: #14161a; color: #d7dbe0;
+            font: 15px/1.6 ui-monospace, Consolas, "Courier New", monospace;
+        }
+        h1 { font-size: 16px; font-weight: 600; margin: 0 0 16px; color: #8fa3b8; }
+        #log {
+            height: 60vh; overflow-y: auto;
+            background: #0d0f12; border: 1px solid #262b33; border-radius: 6px;
+            padding: 12px; white-space: pre-wrap; word-break: break-word;
+        }
+        #log .cmd { color: #6ea8fe; }
+        #log .msg { color: #c9d1d9; }
+        #log .err { color: #f0a35e; }
+        form { display: flex; gap: 8px; margin-top: 12px; }
+        input {
+            flex: 1; padding: 10px 12px; border-radius: 6px;
+            border: 1px solid #2b313a; background: #0d0f12; color: inherit;
+            font: inherit; outline: none;
+        }
+        input:focus { border-color: #3d6ea8; }
+        button {
+            padding: 10px 16px; border-radius: 6px; border: 1px solid #2b313a;
+            background: #1b2028; color: inherit; font: inherit; cursor: pointer;
+        }
+        button:hover { background: #232a34; }
+        .hint { margin-top: 10px; color: #6b7684; font-size: 13px; }
+    </style>
+</head>
+<body>
+<h1>TextRPG</h1>
+<div id="log"></div>
+
+<form id="form">
+    <input id="cmd" autocomplete="off" autofocus placeholder="attack 哥布林">
+    <button type="submit">发送</button>
+    <button type="button" id="reset">重置世界</button>
+</form>
+
+<div class="hint">可用：attack 哥布林 / attack 匕首 哥布林（持械）/ break 木棍 / ignite 木棍</div>
+
+<script>
+    const log = document.getElementById('log');
+    const input = document.getElementById('cmd');
+
+    // 用 textContent 而不是 innerHTML：输出里可能有玩家输入的名字
+    function append(text, cls) {
+        const line = document.createElement('div');
+        line.className = cls;
+        line.textContent = text;
+        log.appendChild(line);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    async function send(command) {
+        append('> ' + command, 'cmd');
+        try {
+            const response = await fetch('/api/command', { method: 'POST', body: command });
+            const text = await response.text();
+            if (text) text.split('\n').forEach(line => append(line, 'msg'));
+        } catch (err) {
+            append('请求失败: ' + err, 'err');
+        }
+    }
+
+    document.getElementById('form').addEventListener('submit', event => {
+        event.preventDefault();
+        const command = input.value.trim();
+        if (!command) return;
+        input.value = '';
+        send(command);
+    });
+
+    document.getElementById('reset').addEventListener('click', async () => {
+        const response = await fetch('/api/reset', { method: 'POST' });
+        append(await response.text(), 'msg');
+    });
+</script>
+</body>
+</html>
