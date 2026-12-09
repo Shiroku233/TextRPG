@@ -1,5 +1,7 @@
 package com.textrpg.game;
 
+import com.textrpg.component.Entity;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -11,7 +13,7 @@ public class World
     private int nextId=1;  //实体id按创造顺序依次赋值
     private final Map<Integer,Entity> entities=new HashMap<>();  //存储所有实体
 
-    public Entity createEntity(String name,String prototype)
+    public Entity createEntity(String name, String prototype)
     {
         //传入 name 与 prototype 创造实体；id 由世界分配，内容数据里不写 id
         Entity e=new Entity(nextId++,name,prototype);

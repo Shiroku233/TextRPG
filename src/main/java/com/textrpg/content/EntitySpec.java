@@ -1,5 +1,7 @@
 package com.textrpg.content;
 
+import com.textrpg.component.Entity;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -7,7 +9,7 @@ import java.util.Map;
 /**
  * 一条实体数据的解析结果，尚未进入世界。
  * <p>
- * 为什么不直接反序列化成 {@link com.textrpg.game.Entity}：
+ * 为什么不直接反序列化成 {@link Entity}：
  * Entity 有 id（由 World 分配，数据里不该写）、有运行时状态（位置、状态），
  * 还要求数值是 Double。这些都不该让外部格式承担，所以中间隔这一层。
  * <p>

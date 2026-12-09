@@ -3,10 +3,10 @@ package com.textrpg;
 import com.textrpg.component.Intent;
 import com.textrpg.engine.Applicator;
 import com.textrpg.engine.HandleResult;
-import com.textrpg.engine.RuleEngine;
-import com.textrpg.game.Entity;
+import com.textrpg.rule.RuleEngine;
+import com.textrpg.component.Entity;
 import com.textrpg.game.World;
-import com.textrpg.rule.RuleTable;
+import com.textrpg.rule.RuleLoader;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 引擎冒烟测试：钉住当前行为，作为后续重构的回归基线。
  * <p>
  * 这里断言的是"现状"，不是"理想"。规则改动后如果它变红，先确认是不是有意为之。
+ * 注意：规则现在来自 {@code /rules/combat.yaml}，所以这个测试同时验证了"数据驱动的规则能跑"。
  */
 class EngineSmokeTest {
 
@@ -37,14 +38,17 @@ class EngineSmokeTest {
         return world.findByPrototype(prototype).get(0);
     }
 
+    private static RuleEngine engine() {
+        return new RuleEngine(RuleLoader.load("/rules/combat.yaml"));
+    }
+
     @Test
     void attackDealsStrengthDamage() {
         World world = worldWithFighterAndGoblin();
         Entity player = firstByPrototype(world, "player");
         Entity goblin = firstByPrototype(world, "goblin");
 
-        RuleEngine engine = new RuleEngine(RuleTable.build());
-        HandleResult result = engine.handle(world, new Intent(player, null, "attack", goblin));
+        HandleResult result = engine().handle(world, new Intent(player, null, "attack", goblin));
 
         assertTrue(result.isOk(), "应当有一条规则命中");
         new Applicator(world).apply(result.changes());
@@ -58,8 +62,7 @@ class EngineSmokeTest {
         Entity player = firstByPrototype(world, "player");
         Entity goblin = firstByPrototype(world, "goblin");
 
-        RuleEngine engine = new RuleEngine(RuleTable.build());
-        HandleResult result = engine.handle(world, new Intent(player, null, "dance", goblin));
+        HandleResult result = engine().handle(world, new Intent(player, null, "dance", goblin));
 
         assertEquals(HandleResult.Status.UNKNOWN_ACTION, result.status());
         assertTrue(result.changes().isEmpty());

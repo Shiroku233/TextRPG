@@ -1,0 +1,9 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="TextRPG" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.textrpg.Main" />
+    <module name="TextRPG" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

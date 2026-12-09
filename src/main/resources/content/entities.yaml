@@ -18,3 +18,20 @@
   attrs:
     hp: 10
     defense: 2
+
+- prototype: slime
+  name: 史莱姆
+  attrs:
+    hp: 5
+    defense: 1
+
+# 一件可以被折断、被点燃的物品。
+# prototype 目前只是个标签，不需要预先注册。
+- prototype: item/stick
+  name: 木棍
+  attrs:
+    mass: 0.3
+    toughness: 4
+    ignition_point: 300
+    sharpness: 0
+

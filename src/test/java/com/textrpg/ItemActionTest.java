@@ -1,0 +1,144 @@
+package com.textrpg;
+
+import com.textrpg.component.Entity;
+import com.textrpg.component.Intent;
+import com.textrpg.engine.Applicator;
+import com.textrpg.engine.HandleResult;
+import com.textrpg.rule.RuleEngine;
+import com.textrpg.game.World;
+import com.textrpg.rule.RuleLoader;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 物品动作：折断 / 点燃。
+ * <p>
+ * 这两个动词没有注册表——{@code Game} 把玩家输入的第一个词直接当 action，
+ * 所以只要规则里写了 {@code action: break}，输入 {@code break 木棍} 就能触发。
+ * <p>
+ * 控制台只打印 hp，看不到 broken / burning，所以这些断言是唯一能证明效果生效的地方。
+ */
+class ItemActionTest {
+
+    private static World world() {
+        World world = new World();
+
+        Entity player = world.createEntity("玩家", "player");
+        player.setAttr("strength", 6);
+
+        Entity stick = world.createEntity("木棍", "item/stick");
+        stick.setAttr("mass", 0.3);
+        stick.setAttr("toughness", 4);
+        stick.setAttr("ignition_point", 300);
+        stick.setAttr("sharpness", 0);
+
+        Entity goblin = world.createEntity("哥布林", "goblin");
+        goblin.setAttr("hp", 10);
+        goblin.setAttr("defense", 2);
+
+        return world;
+    }
+
+    private static Entity byName(World world, String name) {
+        return world.findByName(name).get(0);
+    }
+
+    private static HandleResult act(World world, String action, String targetName) {
+        Entity player = byName(world, "玩家");
+        Entity target = byName(world, targetName);
+
+        RuleEngine engine = new RuleEngine(RuleLoader.load("/rules/combat.yaml"));
+        HandleResult result = engine.handle(world, new Intent(player, null, action, target));
+        new Applicator(world).apply(result.changes());
+        return result;
+    }
+
+    @Test
+    void breakHalvesMassAndMarksBroken() {
+        World world = world();
+        Entity stick = byName(world, "木棍");
+
+        HandleResult result = act(world, "break", "木棍");
+
+        assertTrue(result.isOk());
+        assertEquals(Boolean.TRUE, stick.attr("broken"), "应当被标记为折断");
+        assertEquals(0.15, stick.attr("mass", 0.0), 1e-9, "质量减半：0.3 → 0.15");
+    }
+
+    @Test
+    void igniteMarksBurning() {
+        World world = world();
+        Entity stick = byName(world, "木棍");
+
+        HandleResult result = act(world, "ignite", "木棍");
+
+        assertTrue(result.isOk());
+        assertEquals(Boolean.TRUE, stick.attr("burning"), "应当被标记为燃烧中");
+    }
+
+    @Test
+    void breakNeedsToughness() {
+        World world = world();
+
+        HandleResult result = act(world, "break", "哥布林");
+
+        assertEquals(HandleResult.Status.NO_CONDITION, result.status(),
+                "哥布林没有 toughness，折断规则不应命中");
+        assertTrue(result.changes().isEmpty());
+    }
+
+    @Test
+    void igniteNeedsIgnitionPoint() {
+        World world = world();
+
+        HandleResult result = act(world, "ignite", "哥布林");
+
+        assertEquals(HandleResult.Status.NO_CONDITION, result.status(),
+                "哥布林没有 ignition_point，点燃规则不应命中");
+    }
+
+    /**
+     * 第 5 批的核心验收：折断产生第二段，且总质量守恒。
+     * <p>
+     * 第 4 批时这条断言是"只有 1 段"（记录缺口），现在翻过来了。
+     */
+    @Test
+    void breakCreatesSecondHalfWithConservedMass() {
+        World world = world();
+        act(world, "break", "木棍");
+
+        List<Entity> sticks = world.findByPrototype("item/stick");
+        assertEquals(2, sticks.size(), "折断应当得到两段");
+
+        double total = sticks.stream().mapToDouble(e -> e.attr("mass", 0.0)).sum();
+        assertEquals(0.3, total, 1e-9, "两段质量之和仍为 0.3");
+    }
+
+    @Test
+    void createdHalfGetsComputedAttrs() {
+        World world = world();
+        act(world, "break", "木棍");
+
+        Entity half = byName(world, "断木棍");
+
+        assertEquals("item/stick", half.prototype());
+        assertEquals(0.15, half.attr("mass", 0.0), 1e-9, "0.3 * 0.5");
+        assertEquals(4.0, half.attr("toughness", 0.0), 1e-9, "从原物继承");
+        assertEquals(1.0, half.attr("sharpness", 0.0), 1e-9, "字面量");
+    }
+
+    @Test
+    void secondHalfCanBeBrokenAgain() {
+        World world = world();
+        act(world, "break", "木棍");
+        act(world, "break", "断木棍");
+
+        // 原木棍 + 第一段 + 第二段 = 3
+        assertEquals(3, world.findByPrototype("item/stick").size(),
+                "新实体也带 toughness，应当能被继续折断");
+    }
+}

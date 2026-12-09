@@ -1,0 +1,8 @@
+# 夹具：op 名拼错（MODIFY_ATR），应在加载期失败。
+- id: bad.op
+  action: attack
+  effects:
+    - op: MODIFY_ATR
+      target: "= $target"
+      key: hp
+      value: 1

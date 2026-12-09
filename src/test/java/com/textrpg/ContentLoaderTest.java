@@ -2,7 +2,7 @@ package com.textrpg;
 
 import com.textrpg.content.ContentException;
 import com.textrpg.content.ContentLoader;
-import com.textrpg.game.Entity;
+import com.textrpg.component.Entity;
 import com.textrpg.game.World;
 import org.junit.jupiter.api.Test;
 

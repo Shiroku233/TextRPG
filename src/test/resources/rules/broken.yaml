@@ -1,0 +1,9 @@
+# 测试夹具：故意写坏 when 表达式，用来验证加载期报错带规则 id。
+- id: broken.rule
+  action: attack
+  when: "1 +"
+  effects:
+    - op: MODIFY_ATTR
+      target: "$target"
+      key: hp
+      value: "0"

@@ -1,4 +1,4 @@
-package com.textrpg.game;
+package com.textrpg.component;
 
 import java.util.HashMap;
 import java.util.Map;

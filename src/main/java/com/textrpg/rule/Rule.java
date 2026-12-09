@@ -1,28 +1,20 @@
 package com.textrpg.rule;
 
-import com.textrpg.capability.CapList;
-import com.textrpg.component.Effect;
-import com.textrpg.component.Intent;
-import com.textrpg.game.World;
+import com.textrpg.content.EffectSpec;
+import com.textrpg.expr.Expr;
 
-import java.util.function.Function;
-import java.util.function.Predicate;
+import java.util.List;
 
-public class Rule {
-    public final String id;
-    public final String action;  //适配的action
-    public final Predicate<Ctx> condition;
-    public final Function<Ctx, Effect> effectMaker;
+/**
+ * 一条法则：动作 + 条件 + 效果模板。
+ * <p>
+ * 与改造前的区别：{@code Predicate<Ctx>} / {@code Function<Ctx, Effect>} 两个 lambda
+ * 被换成了 {@link Expr} 与 {@link EffectSpec}。这不是"保留旧代码加新东西"——
+ * lambda 已经不存在了，规则从此可以以数据形式存在。
+ */
+public record Rule(String id, String action, Expr condition, List<EffectSpec> effects) {
 
-    public Rule(String id,String action,
-                Predicate<Ctx> condition,
-                Function<Ctx,Effect> effectMaker){
-        this.id=id;
-        this.action=action;
-        this.condition=condition;
-        this.effectMaker=effectMaker;
+    public Rule {
+        effects = List.copyOf(effects);
     }
-
-    //求值上下文
-    public record Ctx(World world, Intent intent, CapList caps){}
 }

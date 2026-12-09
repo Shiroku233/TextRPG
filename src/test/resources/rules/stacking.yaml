@@ -1,0 +1,65 @@
+# ATTR_ADD 的契约测试夹具。
+#
+# 每个 action 对应一个测试场景，互不干扰。
+
+# 场景：两条并列伤害应当叠加（10 - 6 - 2 = 2）
+# 用 MODIFY_ATTR 时这里会得到 8（后写的覆盖先写的）—— 这正是第 4 批要修的缺口。
+- id: stack.a
+  action: stack
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: -6
+
+- id: stack.b
+  action: stack
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: -2
+
+# 场景：属性不存在时按 0 处理（隐式创建）
+- id: create.one
+  action: create
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: poison
+      value: 3
+
+# 场景：对非数值属性做增量 → 必须报错
+- id: badtype.one
+  action: badtype
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: tag
+      value: 1
+
+# 场景：不钳制，可以减成负数
+- id: neg.one
+  action: neg
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: -20
+
+# 场景：SET 与 ADD 混用 —— 顺序相关，记录为已知行为
+- id: mixed.set
+  action: mixed
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: hp
+      value: 5
+
+- id: mixed.add
+  action: mixed
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: -2

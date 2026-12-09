@@ -1,11 +1,12 @@
 package com.textrpg.game;
 
+import com.textrpg.component.Entity;
 import com.textrpg.component.Intent;
 import com.textrpg.content.ContentLoader;
 import com.textrpg.engine.Applicator;
 import com.textrpg.engine.HandleResult;
-import com.textrpg.engine.RuleEngine;
-import com.textrpg.rule.RuleTable;
+import com.textrpg.rule.RuleEngine;
+import com.textrpg.rule.RuleLoader;
 
 import java.util.List;
 import java.util.Scanner;
@@ -14,6 +15,8 @@ public class Game
 {
     /** 初始世界内容的位置（classpath）。 */
     private static final String ENTITIES_RESOURCE = "/content/entities.yaml";
+    /** 法则表的位置（classpath）。 */
+    private static final String RULES_RESOURCE = "/rules/combat.yaml";
 
     public void run()
     {
@@ -24,7 +27,8 @@ public class Game
         Entity player = world.findByPrototype("player").stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("世界里没有 prototype=player 的实体"));
 
-        RuleEngine engine = new RuleEngine(RuleTable.build());
+        // 法则来自数据，加一条规则不再需要改 Java
+        RuleEngine engine = new RuleEngine(RuleLoader.load(RULES_RESOURCE));
         Applicator app = new Applicator(world);
 
         Scanner sc = new Scanner(System.in);

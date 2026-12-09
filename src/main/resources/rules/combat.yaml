@@ -1,0 +1,83 @@
+# 战斗与物品法则。
+#
+# 语法约定：
+#   when    —— 布尔表达式（语法位置决定，不需要前缀）
+#   effects —— 效果模板。参数里：
+#               字符串以 "=" 开头 → 表达式
+#               其它字符串        → 字面量
+#               数字              → 字面量
+#               嵌套 map          → 逐字段按上述规则处理
+#
+# 第 4 批起：并列的伤害来源用 ATTR_ADD（增量，可交换），不再用绝对值覆盖。
+# 第 5 批起：ENT_CREATE 可以造出新实体。
+
+# 基础伤害：力量决定伤害
+- id: combat.strike.base
+  action: attack
+  when: "hasAttr($target, 'hp') and hasCap($actor, 'ATTACK')"
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: "= 0.0 - capParam($actor, 'ATTACK', 'damage')"
+
+# 锋利物品加成：$item 为 null 时 hasCap 返回 false，这条不触发。
+- id: combat.strike.edge
+  action: attack
+  when: "hasCap($item, 'EDGE') and hasAttr($target, 'hp')"
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: "= 0.0 - capParam($item, 'EDGE', 'damage') * 0.5"
+
+# 注意：这里没有"防御减伤"规则。
+#
+# 减伤依赖攻击值，属于同一次计算，不该拆成独立的加法规则 ——
+# 拆出去会变成"伤害 2、防御 5 时反而加血"。
+# 正确做法是把减伤并进基础伤害的表达式：
+#
+#   value: "= 0.0 - max(0.0, capParam($actor,'ATTACK','damage') - attr($target,'defense',0.0))"
+#
+# 详见规则语言规范 §13.1。
+
+# ---------------------------------------------------------------------------
+# 物品操作：折断 / 点燃
+# 这两个动作不需要改 Java —— Game 把输入的第一个词直接当 action。
+# 输入：break 木棍 / ignite 木棍
+# ---------------------------------------------------------------------------
+
+# 折断：原物质量减半并标记 broken，同时产生第二段。
+# 两段质量之和守恒：0.15 + 0.15 = 0.3。
+- id: item.break
+  action: break
+  when: "hasAttr($target, 'toughness')"
+  effects:
+    - op: ENT_CREATE
+      prototype: item/stick
+      name: 断木棍
+      attrs:
+        mass: "= attr($target, 'mass', 0.0) * 0.5"
+        toughness: "= attr($target, 'toughness', 0.0)"
+        sharpness: 1
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: mass
+      value: "= attr($target, 'mass', 0.0) * 0.5"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: broken
+      value: true
+
+# 点燃：只置一个标记。
+# 这里不用 hasCap(...,'IGNITABLE') —— 能力推导目前硬编码，IGNITABLE 不存在。
+# ⚠️ 没有"附近有火源"的判断（I-6），点燃后也没有燃烧演化（I-7），
+#    所以 burning 目前是一个没人读的惰性标记。
+- id: fire.ignite
+  action: ignite
+  when: "hasAttr($target, 'ignition_point')"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: burning
+      value: true

@@ -1,0 +1,7 @@
+# 夹具：ATTR_ADD 缺少必填参数 key，应在加载期失败。
+- id: bad.param
+  action: attack
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      value: -1

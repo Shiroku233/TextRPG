@@ -1,0 +1,199 @@
+package com.textrpg.rule;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.textrpg.component.Effect;
+import com.textrpg.content.ContentException;
+import com.textrpg.content.EffectSpec;
+import com.textrpg.expr.Expr;
+import com.textrpg.expr.ExprException;
+import com.textrpg.expr.ExprParser;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 从 YAML 加载法则。
+ * <p>
+ * 两个阶段，错误消息的定位能力不同：
+ * <ul>
+ *   <li>结构错误（缩进、类型）—— Jackson 给真实行号</li>
+ *   <li>语义错误（缺 id、表达式写错）—— 只能给"规则 id + 哪个字段"</li>
+ * </ul>
+ * 不要假装知道行号：给错的行号比给规则 id 更浪费时间。
+ */
+public final class RuleLoader {
+
+    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+    private static final TypeReference<List<RawRule>> RULE_LIST = new TypeReference<>() {};
+
+    /**
+     * 每个效果 op 的必填参数。
+     * <p>
+     * 同时充当"已知 op"白名单：写错 op 名（如 {@code MODIFY_ATR}）在这里就失败，
+     * 而不是等到玩家触发那一刻才抛 unknown effect。
+     * <p>
+     * 这张表与 Resolver 的 switch 是重复的知识，等 op 涨到七八个时再抽成注册表；
+     * 现在只有两个，重复比抽象便宜。
+     */
+    private static final Map<String, List<String>> REQUIRED_PARAMS = Map.of(
+            Effect.MODIFY_ATTR, List.of("target", "key", "value"),
+            Effect.ATTR_ADD, List.of("target", "key", "value"),
+            Effect.ENT_CREATE, List.of("prototype", "name"));
+
+    private RuleLoader() {}
+
+    public static List<Rule> load(String resource) {
+        List<RawRule> raws = read(resource);
+
+        List<Rule> rules = new ArrayList<>(raws.size());
+        Set<String> ids = new HashSet<>();
+        for (int i = 0; i < raws.size(); i++) {
+            RawRule raw = raws.get(i);
+            Rule rule = toRule(resource, i, raw);
+            if (!ids.add(rule.id())) {
+                throw new ContentException(resource, 0, "规则 id 重复: " + rule.id());
+            }
+            rules.add(rule);
+        }
+        return rules;
+    }
+
+    private static List<RawRule> read(String resource) {
+        try (InputStream in = RuleLoader.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new ContentException(resource, 0, "资源不存在（检查路径与 resources 目录）");
+            }
+            return YAML.readValue(in, RULE_LIST);
+        } catch (JsonProcessingException ex) {
+            JsonLocation loc = ex.getLocation();
+            throw new ContentException(resource,
+                    loc == null ? 0 : loc.getLineNr(),
+                    ex.getOriginalMessage(), ex);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    private static Rule toRule(String resource, int index, RawRule raw) {
+        if (raw == null) {
+            throw new ContentException(resource, 0, "第 " + (index + 1) + " 条规则是空的");
+        }
+        if (raw.id() == null || raw.id().isBlank()) {
+            throw new ContentException(resource, 0, "第 " + (index + 1) + " 条规则缺少 id");
+        }
+        if (raw.action() == null || raw.action().isBlank()) {
+            throw new ContentException(resource, 0, "规则 " + raw.id() + " 缺少 action");
+        }
+
+        Expr condition = (raw.condition() == null || raw.condition().isBlank())
+                ? new Expr.Lit(Boolean.TRUE)
+                : parseExpr(resource, raw.id(), "when", raw.condition());
+
+        List<EffectSpec> effects = new ArrayList<>();
+        if (raw.effects() != null) {
+            for (int i = 0; i < raw.effects().size(); i++) {
+                effects.add(toEffect(resource, raw.id(), i, raw.effects().get(i)));
+            }
+        }
+        if (effects.isEmpty()) {
+            throw new ContentException(resource, 0, "规则 " + raw.id() + " 没有任何 effects");
+        }
+
+        return new Rule(raw.id(), raw.action(), condition, effects);
+    }
+
+    private static EffectSpec toEffect(String resource, String ruleId, int index, Map<String, Object> raw) {
+        if (raw == null) {
+            throw new ContentException(resource, 0, "规则 " + ruleId + " 的第 " + (index + 1) + " 个效果是空的");
+        }
+        Object opValue = raw.get("op");
+        if (!(opValue instanceof String op) || op.isBlank()) {
+            throw new ContentException(resource, 0,
+                    "规则 " + ruleId + " 的第 " + (index + 1) + " 个效果缺少 op");
+        }
+
+        Map<String, Expr> params = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> en : raw.entrySet()) {
+            if ("op".equals(en.getKey())) continue;
+            params.put(en.getKey(), toExpr(resource, ruleId, en.getKey(), en.getValue()));
+        }
+
+        List<String> required = REQUIRED_PARAMS.get(op);
+        if (required == null) {
+            throw new ContentException(resource, 0,
+                    "规则 " + ruleId + " 的第 " + (index + 1) + " 个效果使用了未知 op: " + op);
+        }
+        for (String param : required) {
+            if (!params.containsKey(param)) {
+                throw new ContentException(resource, 0,
+                        "规则 " + ruleId + " 的 " + op + " 缺少参数 " + param);
+            }
+        }
+
+        return new EffectSpec(op, params);
+    }
+
+    /**
+     * 效果参数的类型规则：
+     * <ul>
+     *   <li>以 {@code =} 开头的字符串 → 表达式（去掉 = 后解析）</li>
+     *   <li>其它字符串 → 字面量，原样保留</li>
+     *   <li>数字 / 布尔 → 字面量</li>
+     * </ul>
+     * <p>
+     * 为什么要这个前缀：效果参数里既有"名字"（{@code key: hp}）又有"公式"
+     * （{@code value: "= attr($target,'hp',0.0) - 6"}）。如果不加标记，
+     * 要么把名字当表达式解析（报错），要么把写错的表达式当字符串（静默出错）。
+     * <p>
+     * {@code when} 不需要前缀——它的语法位置已经决定了它必须是布尔表达式。
+     */
+    private static Expr toExpr(String resource, String ruleId, String field, Object value) {
+        if (value instanceof String s) {
+            if (s.startsWith("=")) {
+                return parseExpr(resource, ruleId, field, s.substring(1).trim());
+            }
+            return new Expr.Lit(s);
+        }
+        if (value instanceof Number n) {
+            return new Expr.Lit(n.doubleValue());
+        }
+        if (value instanceof Map<?, ?> map) {
+            // YAML 的嵌套 map，例如 ENT_CREATE 的 attrs。
+            // 叶子仍按上面的规则处理，所以里面可以写 "= attr(...)"。
+            Map<String, Expr> entries = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                entries.put(key, toExpr(resource, ruleId, field + "." + key, entry.getValue()));
+            }
+            return new Expr.Obj(entries);
+        }
+        return new Expr.Lit(value);
+    }
+
+    private static Expr parseExpr(String resource, String ruleId, String field, String source) {
+        try {
+            return ExprParser.parse(source);
+        } catch (ExprException ex) {
+            throw new ContentException(resource, 0,
+                    "规则 " + ruleId + " 的 " + field + " 表达式错误: " + ex.getMessage(), ex);
+        }
+    }
+
+    /** YAML 里一条规则的原始形状，仅用于反序列化。 */
+    record RawRule(String id,
+                   String action,
+                   @JsonProperty("when") String condition,
+                   List<Map<String, Object>> effects) {}
+}

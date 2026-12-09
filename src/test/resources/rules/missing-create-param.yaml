@@ -1,0 +1,6 @@
+# 夹具：ENT_CREATE 缺少必填参数 prototype，应在加载期失败。
+- id: bad.create
+  action: break
+  effects:
+    - op: ENT_CREATE
+      name: 无原型
