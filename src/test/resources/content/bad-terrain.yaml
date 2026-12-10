@@ -1,0 +1,9 @@
+# 地形尺寸和网格对不上，加载期就该报错
+- prototype: place/room
+  name: 坏房间
+  attrs:
+    grid_width: 4
+    grid_height: 4
+    terrain: |
+      ###
+      ###

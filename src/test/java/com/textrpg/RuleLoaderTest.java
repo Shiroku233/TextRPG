@@ -1,9 +1,8 @@
 package com.textrpg;
 
-import com.textrpg.content.ContentException;
-import com.textrpg.content.EffectSpec;
-import com.textrpg.rule.Rule;
-import com.textrpg.rule.RuleLoader;
+import com.textrpg.core.content.base.ContentException;
+import com.textrpg.core.model.rule.Rule;
+import com.textrpg.core.model.rule.RuleLoader;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -33,7 +32,7 @@ class RuleLoaderTest {
 
     @Test
     void effectSpecKeepsOpAndParams() {
-        EffectSpec spec = RuleLoader.load("/rules/combat.yaml").get(0).effects().get(0);
+        Rule.EffectSpec spec = RuleLoader.load("/rules/combat.yaml").get(0).effects().get(0);
 
         assertEquals("ATTR_ADD", spec.op(), "第 4 批起战斗规则改用增量");
         assertTrue(spec.params().containsKey("target"), spec.params().keySet().toString());

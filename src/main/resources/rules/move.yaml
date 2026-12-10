@@ -4,16 +4,18 @@
 #   玩家   move 北   → Session 解析成 Intent.args 里的 dx/dy，规则读 arg('dx')
 #   游荡   wander   → 规则自己用 rollInt(-1,1) 掷方向
 #
-# 越界一律拒绝（条件不满足），不做"贴边"的静默裁剪 ——
-# 裁剪会让玩家以为走了一步，其实没动。
+# 能不能走由 canWalk 一处判断：边界、墙、树、水都算"走不过去"。
+# 这样以后加地形类型，只改 Terrain 的字符表，不用动规则。
 
 - id: move.walk
   action: move
   when: "cellX($actor) >= 0
-         and cellX($actor) + arg('dx') >= 0
-         and cellX($actor) + arg('dx') <= gridWidth(location($actor)) - 1
-         and cellY($actor) + arg('dy') >= 0
-         and cellY($actor) + arg('dy') <= gridHeight(location($actor)) - 1"
+         and arg('dx') >= -1 and arg('dx') <= 1
+         and arg('dy') >= -1 and arg('dy') <= 1
+         and (arg('dx') != 0 or arg('dy') != 0)
+         and canWalk(location($actor),
+                     cellX($actor) + arg('dx'),
+                     cellY($actor) + arg('dy'))"
   effects:
     - op: MOVE
       target: "= $actor"
@@ -21,14 +23,13 @@
       x: "= cellX($actor) + arg('dx')"
       y: "= cellY($actor) + arg('dy')"
 
-# 走不出去时给一句人话，而不是"条件不满足"
+# 走不过去时给一句人话，而不是"条件不满足"
 - id: move.walk.blocked
   action: move
   when: "cellX($actor) >= 0
-         and (cellX($actor) + arg('dx') < 0
-         or cellX($actor) + arg('dx') > gridWidth(location($actor)) - 1
-         or cellY($actor) + arg('dy') < 0
-         or cellY($actor) + arg('dy') > gridHeight(location($actor)) - 1)"
+         and canWalk(location($actor),
+                     cellX($actor) + arg('dx'),
+                     cellY($actor) + arg('dy')) == false"
   effects:
     - op: NARRATE
       text: 那边走不过去
@@ -43,3 +44,18 @@
       to: "= location($actor)"
       x: "= clamp(cellX($actor) + rollInt(-1, 1), 0, gridWidth(location($actor)) - 1)"
       y: "= clamp(cellY($actor) + rollInt(-1, 1), 0, gridHeight(location($actor)) - 1)"
+
+# 逃跑：朝远离 $target 的方向挪一格。
+# 方向用 clamp(差值, -1, 1) 得到，因为格子坐标是整数 —— 等价于 sign()。
+# 被逼到角落时 clamp 会让它原地不动，这比"穿墙逃跑"好。
+- id: ai.flee
+  action: flee
+  when: "$target != null and cellX($actor) >= 0"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= clamp(cellX($actor) + clamp(cellX($actor) - cellX($target), -1, 1),
+                  0, gridWidth(location($actor)) - 1)"
+      y: "= clamp(cellY($actor) + clamp(cellY($actor) - cellY($target), -1, 1),
+                  0, gridHeight(location($actor)) - 1)"

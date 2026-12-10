@@ -3,7 +3,7 @@ package com.textrpg.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.textrpg.game.Session;
+import com.textrpg.app.Session;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
  */
 public final class WebServer {
 
-    private static final String INDEX = "/index.html";
+    private static final String INDEX = "/web/index.html";
 
     /** 视窗接口用 JSON；命令接口仍是纯文本。 */
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -66,8 +66,12 @@ public final class WebServer {
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
 
-            if (path.equals("/") || path.equals(INDEX)) {
-                serveIndex(exchange);
+            if (path.equals("/") || path.equals("/index.html")) {
+                serveResource(exchange, INDEX, "text/html; charset=UTF-8");
+                return;
+            }
+            if (path.startsWith("/web/")) {
+                serveResource(exchange, path, contentTypeOf(path));
                 return;
             }
             if (path.equals("/api/command") && method.equals("POST")) {
@@ -95,15 +99,24 @@ public final class WebServer {
         }
     }
 
-    private void serveIndex(HttpExchange exchange) throws IOException {
-        try (InputStream in = WebServer.class.getResourceAsStream(INDEX)) {
+    /** 从 classpath 读静态资源。路径就是资源路径（如 {@code /web/app.js}）。 */
+    private void serveResource(HttpExchange exchange, String resource, String contentType)
+            throws IOException {
+        try (InputStream in = WebServer.class.getResourceAsStream(resource)) {
             if (in == null) {
-                send(exchange, 500, "text/plain; charset=UTF-8", "缺少资源 " + INDEX);
+                send(exchange, 404, "text/plain; charset=UTF-8", "缺少资源 " + resource);
                 return;
             }
-            String html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            send(exchange, 200, "text/html; charset=UTF-8", html);
+            String body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            send(exchange, 200, contentType, body);
         }
+    }
+
+    private static String contentTypeOf(String path) {
+        if (path.endsWith(".css")) return "text/css; charset=UTF-8";
+        if (path.endsWith(".js")) return "application/javascript; charset=UTF-8";
+        if (path.endsWith(".html")) return "text/html; charset=UTF-8";
+        return "text/plain; charset=UTF-8";
     }
 
     private void handleCommand(HttpExchange exchange) throws IOException {
@@ -115,7 +128,8 @@ public final class WebServer {
     /** 视窗数据：所在格、可视范围、可交互实体、持有物、命令表。只读快照。 */
     private void handleView(HttpExchange exchange) throws IOException {
         writeJson(exchange, Viewport.build(
-                session.world(), session.player(), session.commands(), session.statuses()));
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols()));
     }
 
     /** 单格预览。查询串形如 {@code ?x=3&y=4}。 */
@@ -126,7 +140,8 @@ public final class WebServer {
             return;
         }
         writeJson(exchange, Viewport.cell(
-                session.world(), session.player(), xy[0], xy[1], session.statuses()));
+                session.world(), session.player(), xy[0], xy[1],
+                session.statuses(), session.symbols()));
     }
 
     private static void writeJson(HttpExchange exchange, Object value) throws IOException {

@@ -1,13 +1,14 @@
 package com.textrpg;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -49,15 +50,16 @@ class GridTest {
     }
 
     @Test
-    void entityWithoutCellIsNotComparable() {
+    void carriedThingSharesItsCarrierCell() {
         World world = TestWorld.room();
         Entity a = world.createEntity("A", "test");
         Entity carried = world.createEntity("B", "test");
         TestWorld.place(world, a, 1, 1);
 
-        world.move(carried, a);   // 挂在别的实体上，没有格坐标
+        world.move(carried, a);   // 挂在别的实体上，自己没有坐标
 
-        assertEquals(-1.0, world.distance(a, carried), 1e-9);
+        assertEquals(0.0, world.distance(a, carried), 1e-9, "位置继承携带者");
+        assertEquals(new Cell(1, 1), world.cellOf(carried).orElseThrow());
     }
 
     @Test
@@ -94,7 +96,7 @@ class GridTest {
     }
 
     @Test
-    void cellIsClearedWhenLeavingAGrid() {
+    void pickedUpItemsFollowTheCarrier() {
         World world = TestWorld.room();
         Entity player = world.createEntity("玩家", "player");
         Entity item = world.createEntity("石头", "test");
@@ -103,6 +105,8 @@ class GridTest {
 
         world.move(item, player);   // 拿在手上
 
-        assertEquals(true, world.cellOf(item).isEmpty(), "离开网格后不该残留旧坐标");
+        assertEquals(new Cell(1, 1), world.cellOf(item).orElseThrow(),
+                "坐标跟着携带者走");
+        assertFalse(world.isOnGround(item), "但不再出现在地图格子上");
     }
 }

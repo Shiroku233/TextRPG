@@ -1,8 +1,8 @@
 package com.textrpg;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.game.Session;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.app.Session;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -58,7 +58,7 @@ class ThrowTest {
         session.execute("take 石头");
 
         // 质量 5，HEAVY 能力让投掷规则不成立
-        assertEquals(List.of("条件不满足"), session.execute("throw 石头 哥布林"));
+        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石头 哥布林"));
     }
 
     @Test
@@ -67,7 +67,7 @@ class ThrowTest {
         session.execute("take 石子");
 
         // 稻草人在 (7,7)，玩家在 (3,4)，距离 4 > 射程 3
-        assertEquals(List.of("条件不满足"), session.execute("throw 石子 稻草人"));
+        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石子 稻草人"));
     }
 
     @Test

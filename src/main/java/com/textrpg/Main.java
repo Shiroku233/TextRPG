@@ -1,11 +1,11 @@
 package com.textrpg;
 
-import com.textrpg.game.Game;
+import com.textrpg.console.ConsoleGame;
 
 public class Main {
     public static void main(String[] args)
     {
-        Game game=new Game();
-        game.run();
+        ConsoleGame consoleGame =new ConsoleGame();
+        consoleGame.run();
     }
 }

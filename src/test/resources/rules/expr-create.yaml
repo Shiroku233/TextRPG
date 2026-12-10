@@ -1,0 +1,14 @@
+# 夹具：验证 ENT_CREATE 的 prototype / name 能不能用表达式。
+#
+# 如果这条规则能跑通，说明"规则按目标材质生成对应碎片"已经可行；
+# 如果跑不通，说明 Expander 对参数有额外限制，需要先改引擎。
+- id: test.break.split
+  action: split
+  when: "hasAttr($target, 'break_into')"
+  effects:
+    - op: ENT_CREATE
+      prototype: "= attr($target, 'break_into')"
+      name: "= attr($target, 'break_name', '碎片')"
+      derivedFrom: "= $target"
+      attrs:
+        mass: "= attr($target, 'mass', 0.0) * 0.5"

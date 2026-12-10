@@ -1,0 +1,53 @@
+# 状态定义：给状态一个中文名、到期说法，以及"到期时做什么"。
+#
+# 状态在实体上落地为属性：
+#   burning = true
+#   burning_until = 到期时刻（秒）      ← 内部，界面隐藏
+#   burning_next  = 下次周期触发的时刻   ← 仅当 every > 0
+#
+# onExpire（可选）：
+#   缺省    到期只移除状态
+#   destroy 到期连实体一起清掉（尸体腐烂这类）
+#
+# every + tickAction（可选）：
+#   每隔 every 秒触发一次 tickAction 的动作规则，用来做"持续伤害"
+#
+# 注意：周期触发由引擎在推进时间时执行，规则本身不用管调度。
+
+- key: burning
+  label: 燃烧
+  expiredText: 熄灭了
+  every: 60
+  tickAction: burn_tick
+
+# 尸体：死亡时挂上，3600 秒后整个实体消失。
+- key: corpse
+  label: 尸体
+  expiredText: 化成了尘土
+  onExpire: destroy
+
+# ---------------- 地形给的状态 ----------------
+#
+# presence: true 表示"在场状态"：进入时加上、离开时移除，**不参与时间**，
+# 没有到期时刻。用它表示"在草丛里/在树下"这类位置事实。
+
+- key: in_grass
+  label: 在草丛里
+  presence: true
+
+- key: under_tree
+  label: 在树下
+  presence: true
+
+# 潮湿：待在水里会逐渐升级成溺水
+- key: wet
+  label: 潮湿
+  expiredText: 干了
+  every: 60
+  tickAction: wet_tick
+
+- key: drowning
+  label: 溺水
+  expiredText: 缓过来了
+  every: 30
+  tickAction: drown_tick

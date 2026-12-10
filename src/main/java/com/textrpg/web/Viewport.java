@@ -1,10 +1,12 @@
 package com.textrpg.web;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.content.StatusCatalog;
-import com.textrpg.engine.ChangeRenderer;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.action.ActionDef;
+import com.textrpg.core.content.catalog.SymbolCatalog;
+import com.textrpg.core.content.catalog.StatusCatalog;
+import com.textrpg.core.engine.ChangeRenderer;
+import com.textrpg.core.model.world.World;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,31 +30,78 @@ public final class Viewport {
     private Viewport() {}
 
     public static Map<String, Object> build(World world, Entity player,
-                                            List<String> commands, StatusCatalog statuses) {
+                                            List<ActionDef> commands, StatusCatalog statuses,
+                                            SymbolCatalog symbols) {
         Map<String, Object> out = new LinkedHashMap<>();
 
         Entity space = world.locationOf(player).orElse(null);
         out.put("space", space == null ? null : space.name());
+        out.put("playerName", player == null ? null : player.name());
 
         boolean grid = world.hasGrid(space);
-        out.put("width", grid ? world.gridWidth(space) : 0);
-        out.put("height", grid ? world.gridHeight(space) : 0);
-
+        int gridWidth = grid ? world.gridWidth(space) : 0;
+        int gridHeight = grid ? world.gridHeight(space) : 0;
+        out.put("width", gridWidth);
+        out.put("height", gridHeight);
         out.put("actor", position(world, player));
 
-        int sight = (player == null) ? 3 : player.attr("sight_range", 3.0).intValue();
+        // 3×3 可交互，13×13 可视 —— 都是"以玩家为中心的方块"，所以半径是 1 和 6
+        int sight = (player == null) ? 1 : player.attr("sight_range", 1.0).intValue();
+        int view = (player == null) ? 6 : player.attr("view_range", 6.0).intValue();
+        view = Math.max(sight, view);
         out.put("sight", sight);
+        out.put("view", view);
+
+        // 相机：地图固定，窗口始终保持 (2*view+1) 见方并以玩家为中心，
+        // 走到地图边缘时窗口外面就是"虚无"，而不是把窗口压扁或平移。
+        int windowW = 2 * view + 1;
+        int windowH = 2 * view + 1;
+        Cell actorCell = (player == null) ? null : world.cellOf(player).orElse(null);
+        int originX = (actorCell == null || !grid) ? 0 : actorCell.x() - view;
+        int originY = (actorCell == null || !grid) ? 0 : actorCell.y() - view;
+        out.put("viewWidth", windowW);
+        out.put("viewHeight", windowH);
+        out.put("viewOriginX", originX);
+        out.put("viewOriginY", originY);
+
         out.put("time", world.now());
+
+        // 地形从实体来：一格一个地形实体；没有就是普通地面 '.'。
+        List<String> terrainRows = null;
+        if (grid) {
+            terrainRows = new ArrayList<>();
+            for (int j = 0; j < windowH; j++) {
+                StringBuilder row = new StringBuilder(windowW);
+                for (int i = 0; i < windowW; i++) {
+                    int x = originX + i;
+                    int y = originY + j;
+                    if (x < 0 || y < 0 || x >= gridWidth || y >= gridHeight) {
+                        row.append(' ');
+                        continue;
+                    }
+                    Entity terrain = world.terrainAt(space, new Cell(x, y)).orElse(null);
+                    row.append(terrain == null ? '.' : symbols.of(terrain.prototype()));
+                }
+                terrainRows.add(row.toString());
+            }
+        }
+        out.put("terrain", terrainRows);
 
         List<Map<String, Object>> entities = new ArrayList<>();
         if (space != null) {
-            for (Entity e : world.contents(space)) {
+            for (Entity e : world.descendants(space)) {
                 if (sameEntity(e, player)) continue;
+                if (Boolean.TRUE.equals(e.attr("slot"))) continue;       // 槽不渲染
+                if (Boolean.TRUE.equals(e.attr("terrain"))) continue;    // 地形走 terrain 网格
+                if (!world.isOnGround(e)) continue;                      // 身上带着的不上地图
 
-                Map<String, Object> item = summary(world, statuses, e);
+                double distance = world.distance(player, e);
+                if (distance < 0 || distance > view) continue;
+
+                Map<String, Object> item = summary(world, statuses, symbols, e);
                 item.put("x", cellX(world, e));
                 item.put("y", cellY(world, e));
-                item.put("distance", world.distance(player, e));
+                item.put("distance", distance);
                 entities.add(item);
             }
         }
@@ -61,24 +110,35 @@ public final class Viewport {
         List<Map<String, Object>> hand = new ArrayList<>();
         List<Map<String, Object>> bag = new ArrayList<>();
         if (player != null) {
+            Entity bagEntity = null;
             for (Entity e : world.contents(player)) {
-                if ("bag".equals(e.attr("slot"))) {
-                    bag.add(summary(world, statuses, e));
+                if (Boolean.TRUE.equals(e.attr("container"))) {
+                    bagEntity = e;
                 } else {
-                    hand.add(summary(world, statuses, e));
+                    hand.add(summary(world, statuses, symbols, e));
+                }
+            }
+            if (bagEntity != null) {
+                for (Entity e : world.contents(bagEntity)) {
+                    bag.add(summary(world, statuses, symbols, e));
                 }
             }
         }
         out.put("hand", hand);
         out.put("bag", bag);
 
-        out.put("commands", commands);
+        out.put("commands", commands.stream()
+                .map(action -> Map.<String, Object>of(
+                        "usage", action.usage(),
+                        "label", action.label(),
+                        "key", action.key()))
+                .toList());
         return out;
     }
 
     /** 单格预览：这一格有什么，离玩家多远。 */
     public static Map<String, Object> cell(World world, Entity player, int x, int y,
-                                           StatusCatalog statuses) {
+                                           StatusCatalog statuses, SymbolCatalog symbols) {
         Map<String, Object> out = new LinkedHashMap<>();
 
         Entity space = world.locationOf(player).orElse(null);
@@ -93,16 +153,21 @@ public final class Viewport {
         out.put("distance", distance);
 
         // 视距之外不给内容：预览不能变成透视挂
-        int sight = (player == null) ? 0 : player.attr("sight_range", 3.0).intValue();
-        boolean visible = distance >= 0 && distance <= sight;
+        int sight = (player == null) ? 0 : player.attr("sight_range", 1.0).intValue();
+        int view = (player == null) ? 0 : player.attr("view_range", 6.0).intValue();
+        boolean visible = distance >= 0 && distance <= Math.max(sight, view);
         out.put("visible", visible);
+        out.put("interactive", distance >= 0 && distance <= sight);
 
         List<Map<String, Object>> entities = new ArrayList<>();
         if (space != null && visible) {
-            for (Entity e : world.contentsAt(space, new Cell(x, y))) {
+            for (Entity e : world.descendants(space)) {
                 if (sameEntity(e, player)) continue;
+                if (Boolean.TRUE.equals(e.attr("slot"))) continue;
+                if (!world.isOnGround(e)) continue;
+                if (!new Cell(x, y).equals(world.cellOf(e).orElse(null))) continue;
 
-                Map<String, Object> item = summary(world, statuses, e);
+                Map<String, Object> item = summary(world, statuses, symbols, e);
                 item.put("distance", world.distance(player, e));
                 entities.add(item);
             }
@@ -111,11 +176,13 @@ public final class Viewport {
         return out;
     }
 
-    /** 名字、类别、一行摘要。 */
-    private static Map<String, Object> summary(World world, StatusCatalog statuses, Entity entity) {
+    /** 名字、类别、显示符号、一行摘要。 */
+    private static Map<String, Object> summary(World world, StatusCatalog statuses,
+                                               SymbolCatalog symbols, Entity entity) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("name", entity.name());
         out.put("prototype", entity.prototype());
+        out.put("symbol", symbols.of(entity.prototype()));
         out.put("kind", kindOf(entity));
         out.put("summary", summarize(world, statuses, entity));
         return out;

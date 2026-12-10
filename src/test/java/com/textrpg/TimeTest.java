@@ -1,7 +1,7 @@
 package com.textrpg;
 
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

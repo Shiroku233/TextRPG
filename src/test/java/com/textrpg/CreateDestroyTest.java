@@ -1,9 +1,9 @@
 package com.textrpg;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.game.Session;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.app.Session;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,19 +23,28 @@ class CreateDestroyTest {
     @Test
     void forageCreatesBerryAtPlayersCell() {
         Session session = new Session();
+        intoGrass(session);
 
         session.execute("forage");
 
         Entity berry = session.world().findByName("野果").get(0);
-        assertEquals(new Cell(3, 4), session.world().cellOf(berry).orElseThrow(),
+        assertEquals(new Cell(1, 8), session.world().cellOf(berry).orElseThrow(),
                 "at + x/y 让它落在玩家脚下");
         assertTrue(berry.attr("nutrition", 0.0) >= 2.0, "营养是随机的，但有下限");
+    }
+
+    /** 把玩家放到草丛里，并给他"在草丛里"。forage 只认这个状态。 */
+    private static void intoGrass(Session session) {
+        Entity space = session.world().locationOf(session.player()).orElseThrow();
+        session.world().move(session.player(), space, new Cell(1, 8));
+        session.world().setEntityAttr(session.player(), "in_grass", true);
     }
 
     @Test
     void eatingDestroysTheFoodAndHeals() {
         Session session = new Session();
         session.world().setEntityAttr(session.player(), "hp", 10.0);
+        intoGrass(session);
 
         session.execute("forage");
         Entity berry = session.world().findByName("野果").get(0);
@@ -53,7 +62,7 @@ class CreateDestroyTest {
         Session session = new Session();
         session.execute("take 石子");
 
-        assertEquals(List.of("条件不满足"), session.execute("eat 石子"));
+        assertEquals(List.of("[提示] 条件不满足"), session.execute("eat 石子"));
     }
 
     @Test

@@ -1,0 +1,13 @@
+district:
+  name: 坏房间
+  prototype: place/room
+
+legend:
+  "#": terrain/wall
+
+map: |
+  #####
+  #.X.#
+  #...#
+  #...#
+  #####

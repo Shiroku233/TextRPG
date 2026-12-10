@@ -1,0 +1,41 @@
+# 属性名的中文标签。
+#
+# 为什么需要：输出里混着 hp、mass、toughness，玩家读起来像在看代码。
+# 规则作者看 YAML 时用的是原始键，玩家看到的是这里的中文。
+#
+# 没有登记的键会原样显示 —— 加新属性时可以先不加标签，不影响运行。
+
+attrs:
+  hp: 生命
+  max_hp: 生命上限
+  mass: 质量
+  sharpness: 锋利
+  toughness: 韧性
+  defense: 防御
+  strength: 力量
+  speed: 速度
+  sight_range: 视野
+  faction: 阵营
+  ignition_point: 燃点
+  fragile: 易碎
+  breakable: 可折断
+  broken: 已折断
+  dead: 已倒下
+  burning: 燃烧
+  corpse: 尸体
+  in_grass: 在草丛里
+  under_tree: 在树下
+  wet: 潮湿
+  drowning: 溺水
+  wet_tick: 潮湿发作
+  drown_tick: 溺水伤害
+  nutrition: 营养
+  hand_capacity: 手部容量
+  bag_capacity: 背包容量
+  container: 容器
+  capacity: 容量
+  respawn_point: 重生点
+  grid_width: 宽度
+  grid_height: 高度
+  slot: 位置
+  description: 描述

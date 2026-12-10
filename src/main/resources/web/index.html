@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TextRPG</title>
+    <link rel="stylesheet" href="/web/app.css">
+</head>
+<body>
+<h1>TextRPG</h1>
+
+<div id="app">
+    <section id="left">
+        <div id="where">…</div>
+        <div id="grid"></div>
+
+        <div id="preview" class="panel" style="margin-top:10px; min-width:320px;">
+            <div class="panel-title">单格预览</div>
+            <div id="preview-body"><span class="empty">点击一个格子</span></div>
+        </div>
+
+        <div class="legend">相机跟着你走 · <b>3×3 内可交互</b>（右键走一步）· 9×9 内可查看 · 窗外是虚无</div>
+    </section>
+
+    <section id="right">
+        <div id="inventory" class="panel">
+            <div class="panel-title">持有</div>
+            <div class="group">
+                <div class="group-label">手上</div>
+                <div id="hand-list"></div>
+            </div>
+            <div class="group">
+                <div class="group-label">背包</div>
+                <div id="bag-list"></div>
+            </div>
+        </div>
+
+        <div id="catalog" class="panel">
+            <div class="panel-title">命令图鉴</div>
+            <input id="cmd-search" placeholder="搜索：字或标签（如 攻击 / take）">
+            <div id="cmd-list"></div>
+        </div>
+
+        <div id="log-wrap">
+            <div class="log-head">
+                <span class="panel-title">日志</span>
+                <button class="mini" id="history-btn" type="button">事件历史</button>
+            </div>
+            <div id="log"></div>
+        </div>
+
+        <form id="form">
+            <input class="cmd" id="cmd" autocomplete="off" autofocus placeholder="look / attack 哥布林 / move 北">
+            <button class="main" type="submit">发送</button>
+            <button class="main" type="button" id="reset">重置</button>
+        </form>
+    </section>
+</div>
+
+<div id="toasts"></div>
+
+<div id="history" class="drawer hidden">
+    <div class="drawer-head">
+        <span>事件历史</span>
+        <button class="mini" id="history-close" type="button">关闭</button>
+    </div>
+    <div id="history-list"></div>
+</div>
+
+<script src="/web/app.js?v=4"></script>
+</body>
+</html>

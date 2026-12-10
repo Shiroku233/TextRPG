@@ -10,6 +10,7 @@
 - id: combat.strike.base
   action: attack
   when: "hasAttr($target, 'hp') 
+         and hasAttr($target, 'dead') == false
          and hasCap($actor, 'ATTACK')
          and distance($actor, $target) >= 0 
          and distance($actor, $target) <= 1"
@@ -24,6 +25,7 @@
 - id: combat.strike.edge
   action: attack
   when: "hasCap($item, 'EDGE') and hasAttr($target, 'hp')
+         and hasAttr($target, 'dead') == false
          and contains($actor, $item)
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1"
   effects:

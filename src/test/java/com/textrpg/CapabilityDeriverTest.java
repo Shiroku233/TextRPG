@@ -1,13 +1,13 @@
 package com.textrpg;
 
-import com.textrpg.capability.Capability;
-import com.textrpg.capability.CapabilityDef;
-import com.textrpg.capability.CapabilityLoader;
-import com.textrpg.capability.CapabilitySet;
-import com.textrpg.component.Entity;
-import com.textrpg.component.Intent;
-import com.textrpg.engine.CapabilityDeriver;
-import com.textrpg.game.World;
+import com.textrpg.core.model.capability.Capability;
+import com.textrpg.core.model.capability.CapabilityDef;
+import com.textrpg.core.content.load.TemplateLoader;
+import com.textrpg.core.model.capability.CapabilitySet;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.component.Intent;
+import com.textrpg.core.engine.CapabilityDeriver;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -28,7 +28,7 @@ class CapabilityDeriverTest {
 
     private static CapabilityDeriver deriver() {
         return new CapabilityDeriver(
-                CapabilityLoader.load("/capabilities/core.yaml"), new Random(1));
+                TemplateLoader.load().capabilities(), new Random(1));
     }
 
     private static double param(CapabilitySet caps, Entity e, String cap, String p) {
@@ -100,7 +100,7 @@ class CapabilityDeriverTest {
     @Test
     void everyDefinitionIsAddressable() {
         // 加载器返回的每一条都应该能被推导逻辑消费；这里只验证定义本身完好
-        List<CapabilityDef> defs = CapabilityLoader.load("/capabilities/core.yaml");
+        List<CapabilityDef> defs = TemplateLoader.load().capabilities();
         assertTrue(defs.stream().anyMatch(d -> d.key().equals("ATTACK")));
         assertTrue(defs.stream().anyMatch(d -> d.key().equals("EDGE")));
         assertTrue(defs.stream().anyMatch(d -> d.key().equals("IGNITABLE")));

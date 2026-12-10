@@ -1,8 +1,8 @@
 package com.textrpg;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.game.Session;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.app.Session;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -64,6 +64,6 @@ class ContentRulesTest {
     @Test
     void smashOnlyWorksOnFragileThings() {
         // 木棍没有 FRAGILE 能力
-        assertEquals(List.of("条件不满足"), new Session().execute("smash 木棍"));
+        assertEquals(List.of("[提示] 条件不满足"), new Session().execute("smash 木棍"));
     }
 }

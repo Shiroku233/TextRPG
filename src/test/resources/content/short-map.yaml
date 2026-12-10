@@ -1,0 +1,11 @@
+district:
+  name: 短房间
+  prototype: place/room
+
+legend:
+  "#": terrain/wall
+
+map: |
+  #####
+  #...#
+  ###

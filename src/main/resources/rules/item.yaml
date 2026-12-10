@@ -1,8 +1,13 @@
 # 物品：拿、放、收、折、扔、碎、吃、采。
 #
-# 贯穿全篇的两条约定：
-#   slot   手上（hand）/ 背包（bag），只是属性标记，不是真容器
-#   限量   手按件数（hand_capacity），背包按质量（bag_capacity）
+# 容器是真的：
+#   手上 → 玩家直接带着的子实体，slot = hand
+#   背包 → 一个 item/bag 实体（container: true），随身带（slot: worn），
+#          背包里装的是它的子实体
+#
+# 限量：
+#   手按**件数**（hand_capacity，背包本身是 worn 不占手）
+#   背包按**质量**（容器自己的 capacity 属性）
 #
 # 容量不够时，用一条**条件互斥**的规则只负责解释（如 take / take.full）。
 #
@@ -36,23 +41,26 @@
     - op: NARRATE
       text: 手上拿不下了
 
-# 收进背包：只对身上带着的东西有效。背包按**质量**限量。
+# 收进背包：从手上放进背包实体。背包按**质量**限量。
 - id: item.stow
   action: stow
   when: "contains($actor, $target) 
          and hasAttr($target, 'mass')
-         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0) <= attr($actor, 'bag_capacity', 5.0)"
+         and containerOf($actor) != null
+         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
+             <= attr(containerOf($actor), 'capacity', 5.0)"
   effects:
-    - op: MODIFY_ATTR
+    - op: MOVE
       target: "= $target"
-      key: slot
-      value: bag
+      to: "= containerOf($actor)"
 
 - id: item.stow.full
   action: stow
   when: "contains($actor, $target) 
          and hasAttr($target, 'mass')
-         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0) > attr($actor, 'bag_capacity', 5.0)"
+         and containerOf($actor) != null
+         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
+             > attr(containerOf($actor), 'capacity', 5.0)"
   effects:
     - op: NARRATE
       text: 背包放不下了
@@ -60,9 +68,12 @@
 # 拿在手上：从背包取出来。也要看手有没有空位。
 - id: item.hold
   action: hold
-  when: "contains($actor, $target)
+  when: "contains(containerOf($actor), $target)
          and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
   effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= $actor"
     - op: MODIFY_ATTR
       target: "= $target"
       key: slot
@@ -70,7 +81,7 @@
 
 - id: item.hold.full
   action: hold
-  when: "contains($actor, $target)
+  when: "contains(containerOf($actor), $target)
          and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
   effects:
     - op: NARRATE
@@ -81,23 +92,21 @@
   action: bag
   when: "hasAttr($target, 'mass')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
-         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0)
-             <= attr($actor, 'bag_capacity', 5.0)"
+         and containerOf($actor) != null
+         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
+             <= attr(containerOf($actor), 'capacity', 5.0)"
   effects:
     - op: MOVE
       target: "= $target"
-      to: "= $actor"
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: slot
-      value: bag
+      to: "= containerOf($actor)"
 
 - id: item.bag.full
   action: bag
   when: "hasAttr($target, 'mass')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
-         and slotMass($actor, 'bag') + attr($target, 'mass', 0.0)
-             > attr($actor, 'bag_capacity', 5.0)"
+         and containerOf($actor) != null
+         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
+             > attr(containerOf($actor), 'capacity', 5.0)"
   effects:
     - op: NARRATE
       text: 背包放不下了
@@ -114,28 +123,64 @@
       x: "= cellX($actor)"
       y: "= cellY($actor)"
 
-# 折断：原物质量减半并标记 broken，同时产生第二段。
-# derivedFrom 先继承原木棍的全部属性（toughness、ignition_point……）**和位置**，
-# 再按 attrs 覆盖差异 —— 这样以后给木棍加属性，这里不用跟着改。
-- id: item.break
+# 断有三种语义，靠原型表里的字段区分：
+#   一分二   break_into     质量守恒，产生新物体
+#   变残缺   break_to_name  只改自己的名字与属性
+#   掉部件   两者都写        既产生新物体，自己也改名变弱
+#
+# 两条规则的判断只差一个字段，物品同时具备时**两条都会执行** —— 这正是"掉部件"。
+
+# 一分二
+- id: item.break.split
   action: break
-  when: "hasAttr($target, 'toughness')"
+  when: "attr($target, 'breakable', false) == true
+         and hasAttr($target, 'break_into')
+         and ((distance($actor, $target) >= 0
+               and distance($actor, $target) <= 1)
+              or contains($actor, $target))"
   effects:
     - op: ENT_CREATE
-      prototype: item/stick
-      name: 断木棍
+      prototype: "= attr($target, 'break_into')"
+      name: "= attr($target, 'break_name', '碎片')"
       derivedFrom: "= $target"
       attrs:
-        mass: "= attr($target, 'mass', 0.0) * 0.5"
-        sharpness: 1
+        mass: "= attr($target, 'mass', 0.0) * attr($target, 'break_ratio', 0.5)"
+        sharpness: "= attr($target, 'break_sharpness', 1.0)"
     - op: MODIFY_ATTR
       target: "= $target"
       key: mass
-      value: "= attr($target, 'mass', 0.0) * 0.5"
+      value: "= attr($target, 'mass', 0.0)
+                    * (1.0 - attr($target, 'break_ratio', 0.5))"
     - op: MODIFY_ATTR
       target: "= $target"
       key: broken
       value: true
+
+# 变残缺
+- id: item.break.degrade
+  action: break
+  when: "attr($target, 'breakable', false) == true
+         and hasAttr($target, 'break_to_name')
+         and ((distance($actor, $target) >= 0
+               and distance($actor, $target) <= 1)
+              or contains($actor, $target))"
+  effects:
+    - op: SET_NAME
+      target: "= $target"
+      name: "= attr($target, 'break_to_name')"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: sharpness
+      value: "= attr($target, 'break_sharpness', 0.0)"
+
+# 折不断时给一句人话。硬邦邦的东西（匕首、石头）都属于这一类。
+- id: item.break.refuse
+  action: break
+  when: "hasAttr($target, 'toughness')
+         and attr($target, 'breakable', false) == false"
+  effects:
+    - op: NARRATE
+      text: 这东西折不断
 
 # ---------------------------------------------------------------------------
 # 投掷
@@ -148,9 +193,12 @@
 #   3. 目标在射程 3 以内，且位置可比。
 - id: item.throw
   action: throw
-  when: "hasAttr($item, 'mass') and hasAttr($target, 'hp')
+  when: "hasAttr($item, 'mass') 
+         and hasAttr($target, 'hp')
+         and hasAttr($target, 'dead') == false
          and hasCap($item, 'HEAVY') == false
-         and distance($actor, $target) >= 0 and distance($actor, $target) <= 3
+         and distance($actor, $target) >= 0 
+         and distance($actor, $target) <= 3
          and cellX($target) >= 0"
   effects:
     - op: NARRATE
@@ -164,6 +212,22 @@
       to: "= location($target)"
       x: "= cellX($target)"
       y: "= cellY($target)"
+
+# 扔的是烧着的东西：火会窜到目标身上。
+# 与上面那条是两条规则、同一个动作 —— 物品在燃烧时两条都会执行。
+- id: item.throw.burning
+  action: throw
+  when: "hasAttr($item, 'burning')
+         and hasAttr($target, 'hp')
+         and hasAttr($target, 'dead') == false
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 3"
+  effects:
+    - op: STATUS_ADD
+      target: "= $target"
+      status: burning
+      duration: 600
+    - op: NARRATE
+      text: 火苗窜到了他身上
 
 # ---------------------------------------------------------------------------
 # 打碎
@@ -199,7 +263,8 @@
 # 用 contains 而不是"在手上"：从背包里直接吃是允许的（省一步）。
 - id: item.eat
   action: eat
-  when: "hasAttr($target, 'nutrition') and contains($actor, $target)"
+  when: "hasAttr($target, 'nutrition')
+         and (contains($actor, $target) or contains(containerOf($actor), $target))"
   effects:
     - op: MODIFY_ATTR
       target: "= $actor"
@@ -215,7 +280,8 @@
 # at 指定空间、x/y 指定格子 —— 这是 ENT_CREATE 没有来源实体时的用法。
 - id: world.forage
   action: forage
-  when: "cellX($actor) >= 0"
+  when: "cellX($actor) >= 0
+         and hasAttr($actor, 'in_grass')"
   effects:
     - op: NARRATE
       text: 你拨开草丛找了找

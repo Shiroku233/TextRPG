@@ -1,0 +1,35 @@
+# 显示符号：每格一个字符。
+#
+# 与 name 完全无关 —— 改名不会改变地图上看到的东西。
+# 规则按 name / id 查找，渲染只读这里。
+
+player: "@"
+goblin: "g"
+slime: "s"
+dummy: "d"
+villager: "v"
+rabbit: "r"
+deer: "D"
+
+item/stick: "|"
+item/knife: "/"
+item/stone: "o"
+item/boulder: "O"
+item/bottle: "b"
+item/sword: "t"
+item/flint: "f"
+item/bag: "B"
+item/chest: "C"
+item/apple: "a"
+
+place/shrine: "*"
+place/slot: " "
+
+terrain/wall: "#"
+terrain/tree: "T"
+terrain/water: "~"
+terrain/grass: ","
+terrain/door: "+"
+terrain/path: "="
+terrain/rock: "R"
+terrain/floor: "."

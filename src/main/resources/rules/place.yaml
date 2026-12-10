@@ -1,0 +1,34 @@
+# 地形交互：进门、往地形槽里放东西。
+
+# 进门：走到门口，然后出现在成对的那扇门那格。
+# pair_space / pair_x / pair_y 在 terrain.yaml 的 tiles 里按格覆盖。
+- id: door.enter
+  action: enter
+  when: "prototypeOf($target) == 'terrain/door'
+         and hasAttr($target, 'pair_space')
+         and distance($actor, $target) >= 0
+         and distance($actor, $target) <= 1"
+  effects:
+    - op: NARRATE
+      text: 你推门走了进去
+    - op: MOVE
+      target: "= $actor"
+      to: "= slotOf(terrainAt(byName(attr($target, 'pair_space')),
+                              attr($target, 'pair_x'),
+                              attr($target, 'pair_y')), '门内')"
+
+# 放到地形的槽里：墙上挂火把、树冠放苹果。
+# 槽名由地形的 item_slot 决定；槽按需创建。
+- id: item.place
+  action: place
+  when: "hasAttr($item, 'mass')
+         and hasAttr($target, 'item_slot')
+         and contains($actor, $item)
+         and distance($actor, $target) >= 0
+         and distance($actor, $target) <= 1"
+  effects:
+    - op: MOVE
+      target: "= $item"
+      to: "= slotOf($target, attr($target, 'item_slot'))"
+    - op: NARRATE
+      text: 放好了

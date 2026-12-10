@@ -1,7 +1,8 @@
 package com.textrpg;
 
-import com.textrpg.content.ActionCatalog;
-import com.textrpg.content.ActionDef;
+import com.textrpg.core.content.catalog.ActionCatalog;
+import com.textrpg.core.model.action.ActionDef;
+import com.textrpg.core.content.base.ContentException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ActionCatalogTest {
 
     private static ActionCatalog catalog() {
-        return ActionCatalog.load("/content/actions.yaml");
+        return ActionCatalog.load("/content/template/actions.yaml");
     }
 
     @Test
@@ -50,7 +51,7 @@ class ActionCatalogTest {
     void unknownActionInRulesIsRejectedAtStartup() {
         // 词表与规则必须一致，否则玩家会看到"这个动词没反应"
         org.junit.jupiter.api.Assertions.assertThrows(
-                com.textrpg.content.ContentException.class,
+                ContentException.class,
                 () -> catalog().requireKnown(java.util.List.of("attack", "dance")));
     }
 

@@ -1,0 +1,157 @@
+# 初始世界内容（实例）。
+#
+# 地区本身（名字、尺寸、地形）由 terrain.yaml 创建，是先于本文件加载的。
+# 这里只放"放进这个地区"的东西。
+#
+# 属性来自两处：
+#   content/prototypes.yaml   这一类的默认值（hp、质量、阵营、速度……）
+#   attrs                     只写**这一只**的差异；省略 = 完全用默认值
+#
+# 位置（at / x / y）永远属于实例 —— 同一个原型会出现在任何地方。
+# 想改某类生物的普遍属性，去 prototypes.yaml，不要在这里逐个改。
+
+# 重生点：玩家倒下后在这里醒来。
+- prototype: place/shrine
+  name: 重生石
+  at: 空地
+  x: 1
+  y: 1
+  attrs:
+    respawn_point: true
+
+- prototype: player
+  name: 玩家
+  at: 空地
+  x: 3
+  y: 4
+
+# 玩家的背包：一个真正的容器实体，随身带着（slot: worn）。
+# 手上装的是 hand，背包里装的是这个实体的子实体。
+- prototype: item/bag
+  name: 背包
+  at: 玩家
+  attrs:
+    slot: worn
+
+# 与玩家相邻（距离 1），够得着
+- prototype: goblin
+  name: 哥布林
+  at: 空地
+  x: 4
+  y: 4
+
+# 距离 3：看得见，但够不着（近战）
+- prototype: slime
+  name: 史莱姆
+  at: 空地
+  x: 6
+  y: 6
+
+# 距离 4：超出投掷射程（射程 3），用来验证距离上限
+- prototype: dummy
+  name: 稻草人
+  at: 空地
+  x: 7
+  y: 7
+
+# 一件可以被折断、被点燃的物品。
+- prototype: item/stick
+  name: 木棍
+  at: 空地
+  x: 3
+  y: 5
+
+# 锋利物品：用它攻击会额外触发 combat.strike.edge。
+- prototype: item/knife
+  name: 匕首
+  at: 空地
+  x: 2
+  y: 3
+
+# 轻的石子：可以投掷。伤害 = 质量 * 30 = 3。
+- prototype: item/stone
+  name: 石子
+  at: 空地
+  x: 3
+  y: 3
+
+# 重的石头：能拿起来，但扔不动（mass >= 1 触发 HEAVY 能力）。
+- prototype: item/boulder
+  name: 石头
+  at: 空地
+  x: 4
+  y: 3
+
+# 易碎品：fragile 让它获得 FRAGILE 能力，打碎规则只认这个能力。
+- prototype: item/bottle
+  name: 玻璃瓶
+  at: 空地
+  x: 2
+  y: 4
+
+# 铁剑：断成"无刃铁剑 + 断刃"两件东西
+- prototype: item/sword
+  name: 铁剑
+  at: 空地
+  x: 4
+  y: 5
+
+# 火石：点火的环境条件
+- prototype: item/flint
+  name: 火石
+  at: 空地
+  x: 2
+  y: 5
+
+# ---------------- 村子里的人 ----------------
+# 放在哥布林视野（3 格）之外，免得 AI 测试里抢了玩家的仇恨。
+
+- prototype: villager
+  name: 村民甲
+  at: 空地
+  x: 9
+  y: 2
+
+- prototype: villager
+  name: 村民乙
+  at: 空地
+  x: 10
+  y: 9
+
+# ---------------- 野外生物 ----------------
+
+- prototype: rabbit
+  name: 野兔
+  at: 空地
+  x: 1
+  y: 9
+
+- prototype: deer
+  name: 鹿
+  at: 空地
+  x: 5
+  y: 16
+
+# ---------------- 仓房里的东西 ----------------
+# 木箱是容器：苹果装在它里面，而不是摆在地上。
+
+- prototype: item/chest
+  name: 木箱
+  at: 空地
+  x: 4
+  y: 11
+
+- prototype: item/apple
+  name: 苹果
+  at: 木箱
+
+- prototype: item/apple
+  name: 苹果
+  at: 木箱
+
+# 树下掉的果子
+- prototype: item/apple
+  name: 苹果
+  at: 空地
+  x: 1
+  y: 16

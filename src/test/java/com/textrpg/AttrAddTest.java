@@ -1,12 +1,12 @@
 package com.textrpg;
 
-import com.textrpg.component.Intent;
-import com.textrpg.engine.Applicator;
-import com.textrpg.engine.HandleResult;
-import com.textrpg.rule.RuleEngine;
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
-import com.textrpg.rule.RuleLoader;
+import com.textrpg.core.component.Intent;
+import com.textrpg.core.engine.Applicator;
+import com.textrpg.core.engine.HandleResult;
+import com.textrpg.core.engine.RuleEngine;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
+import com.textrpg.core.model.rule.RuleLoader;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +37,8 @@ class AttrAddTest {
 
     private static HandleResult act(World world, String action) {
         Entity player = world.findByPrototype("player").get(0);
-        RuleEngine engine = new RuleEngine(RuleLoader.load("/rules/stacking.yaml"));
+        RuleEngine engine = new RuleEngine(RuleLoader.load("/rules/stacking.yaml"),
+                com.textrpg.core.content.load.TemplateLoader.load().capabilities());
         HandleResult result = engine.handle(world, new Intent(player, null, action, goblin(world)));
         new Applicator(world).apply(result.changes());
         return result;

@@ -1,6 +1,6 @@
 package com.textrpg;
 
-import com.textrpg.game.Session;
+import com.textrpg.app.Session;
 import com.textrpg.web.Viewport;
 import org.junit.jupiter.api.Test;
 
@@ -27,12 +27,16 @@ class ViewportTest {
     void viewDescribesSpaceAndGrid() {
         Session session = new Session();
         Map<String, Object> view = Viewport.build(
-                session.world(), session.player(), session.commands(), session.statuses());
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
 
         assertTrue(((String) view.get("space")).startsWith("空地"), "空间名带 id 后缀");
-        assertEquals(8, view.get("width"));
-        assertEquals(8, view.get("height"));
-        assertEquals(3, view.get("sight"));
+        assertEquals(50, view.get("width"));
+        assertEquals(50, view.get("height"));
+        assertEquals(1, view.get("sight"), "3×3 可交互");
+        assertEquals(6, view.get("view"), "13×13 可视");
+        assertEquals(13, view.get("viewWidth"), "相机窗口固定 13 格");
+        assertEquals(13, view.get("viewHeight"));
 
         Map<?, ?> actor = (Map<?, ?>) view.get("actor");
         assertEquals(3, actor.get("x"));
@@ -43,7 +47,8 @@ class ViewportTest {
     void entitiesCarryPositionAndSummary() {
         Session session = new Session();
         Map<String, Object> view = Viewport.build(
-                session.world(), session.player(), session.commands(), session.statuses());
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
 
         List<Map<String, Object>> entities = list(view, "entities");
         assertTrue(entities.size() >= 4, "空地里有哥布林、史莱姆、木棍、匕首");
@@ -65,7 +70,8 @@ class ViewportTest {
         session.execute("stow 匕首");
 
         Map<String, Object> view = Viewport.build(
-                session.world(), session.player(), session.commands(), session.statuses());
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
 
         assertEquals(1, list(view, "hand").size(), "手上只有一件");
         assertTrue(((String) list(view, "hand").get(0).get("name")).startsWith("木棍"));
@@ -75,22 +81,26 @@ class ViewportTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void commandsComeFromTheCatalog() {
         Session session = new Session();
         Map<String, Object> view = Viewport.build(
-                session.world(), session.player(), session.commands(), session.statuses());
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
 
-        List<String> commands = (List<String>) view.get("commands");
-        assertTrue(commands.contains("attack [物品] <目标>"), commands.toString());
-        assertTrue(commands.contains("stow <目标>"), commands.toString());
+        List<Map<String, Object>> commands = list(view, "commands");
+
+        assertTrue(commands.stream().anyMatch(c -> "attack [物品] <目标>".equals(c.get("usage"))),
+                commands.toString());
+        assertTrue(commands.stream().anyMatch(c -> "attack".equals(c.get("key"))
+                        && "攻击".equals(c.get("label"))),
+                "命令图鉴要带中文名：" + commands);
     }
 
     @Test
     void cellPreviewShowsContentsWithinSight() {
         Session session = new Session();
 
-        Map<String, Object> near = Viewport.cell(session.world(), session.player(), 4, 4, session.statuses());
+        Map<String, Object> near = Viewport.cell(session.world(), session.player(), 4, 4, session.statuses(), session.symbols());
 
         assertEquals(true, near.get("visible"));
         assertEquals(1.0, near.get("distance"));
@@ -101,13 +111,18 @@ class ViewportTest {
     void cellPreviewHidesContentsBeyondSight() {
         Session session = new Session();
 
-        // 史莱姆 (6,6)，玩家 (3,4)，距离 3 = 视距，仍在可见范围
-        Map<String, Object> edge = Viewport.cell(session.world(), session.player(), 6, 6, session.statuses());
+        // 史莱姆 (6,6)，玩家 (3,4)，距离 3 —— 在 9×9 可视范围内
+        Map<String, Object> edge = Viewport.cell(session.world(), session.player(), 6, 6, session.statuses(), session.symbols());
         assertEquals(true, edge.get("visible"));
+        assertEquals(false, edge.get("interactive"), "看得见但够不着");
 
-        // 距离 4 超出视距
-        Map<String, Object> far = Viewport.cell(session.world(), session.player(), 7, 0, session.statuses());
+        // (7,1) 距离 4，在 13×13 内
+        Map<String, Object> corner = Viewport.cell(session.world(), session.player(), 7, 1, session.statuses(), session.symbols());
+        assertEquals(true, corner.get("visible"));
+
+        // (10,4) 距离 7，超出 13×13 可视范围
+        Map<String, Object> far = Viewport.cell(session.world(), session.player(), 10, 4, session.statuses(), session.symbols());
         assertEquals(false, far.get("visible"));
-        assertTrue(list(far, "entities").isEmpty(), "视距外不返回内容");
+        assertTrue(list(far, "entities").isEmpty(), "可视范围外不返回内容");
     }
 }

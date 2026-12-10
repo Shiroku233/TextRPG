@@ -1,12 +1,12 @@
 package com.textrpg;
 
-import com.textrpg.component.Intent;
-import com.textrpg.capability.CapabilityLoader;
-import com.textrpg.engine.CapabilityDeriver;
-import com.textrpg.expr.EvalContext;
-import com.textrpg.expr.ExprEvaluator;
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Intent;
+import com.textrpg.core.content.load.TemplateLoader;
+import com.textrpg.core.engine.CapabilityDeriver;
+import com.textrpg.core.expr.EvalContext;
+import com.textrpg.core.expr.ExprEvaluator;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -34,7 +34,7 @@ class SpecConformanceTest {
 
         Intent intent = new Intent(player, null, "attack", goblin);
         CapabilityDeriver deriver = new CapabilityDeriver(
-                CapabilityLoader.load("/capabilities/core.yaml"), new Random(1));
+                TemplateLoader.load().capabilities(), new Random(1));
         return new EvalContext(world, intent, deriver.derive(world, intent), new Random(1));
     }
 

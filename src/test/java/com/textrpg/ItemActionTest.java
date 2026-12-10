@@ -1,12 +1,12 @@
 package com.textrpg;
 
-import com.textrpg.component.Entity;
-import com.textrpg.component.Intent;
-import com.textrpg.engine.Applicator;
-import com.textrpg.engine.HandleResult;
-import com.textrpg.rule.RuleEngine;
-import com.textrpg.game.World;
-import com.textrpg.rule.RuleLoader;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.component.Intent;
+import com.textrpg.core.engine.Applicator;
+import com.textrpg.core.engine.HandleResult;
+import com.textrpg.core.engine.RuleEngine;
+import com.textrpg.core.model.world.World;
+import com.textrpg.core.model.rule.RuleLoader;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -36,12 +36,22 @@ class ItemActionTest {
         stick.setAttr("toughness", 4);
         stick.setAttr("ignition_point", 300);
         stick.setAttr("sharpness", 0);
+        stick.setAttr("breakable", true);
+        stick.setAttr("break_into", "item/stick");
+        stick.setAttr("break_name", "断木棍");
+        stick.setAttr("break_ratio", 0.5);
+        stick.setAttr("break_sharpness", 1.0);
         TestWorld.place(world, stick, 3, 5);
 
         Entity goblin = world.createEntity("哥布林", "goblin");
         goblin.setAttr("hp", 10);
         goblin.setAttr("defense", 2);
         TestWorld.place(world, goblin, 4, 4);
+
+        // 火种：点火现在需要"手边有火"
+        Entity flint = world.createEntity("火石", "item/flint");
+        flint.setAttr("fire_source", true);
+        TestWorld.place(world, flint, 4, 3);
 
         return world;
     }
@@ -55,7 +65,8 @@ class ItemActionTest {
         Entity target = byName(world, targetName);
 
         // 规则拆成了多个文件，必须走索引加载，否则拿不到 break/ignite
-        RuleEngine engine = new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"));
+        RuleEngine engine = new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"),
+                com.textrpg.core.content.load.TemplateLoader.load().capabilities());
         HandleResult result = engine.handle(world, new Intent(player, null, action, target));
         new Applicator(world).apply(result.changes());
         return result;

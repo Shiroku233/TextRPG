@@ -1,8 +1,8 @@
 package com.textrpg;
 
-import com.textrpg.component.Cell;
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
 
 /**
  * 测试用的小世界：一个 8x8 的房间。

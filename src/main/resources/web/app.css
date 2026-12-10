@@ -1,0 +1,178 @@
+:root { color-scheme: dark; }
+
+body {
+    margin: 0; padding: 18px;
+    background: #14161a; color: #d7dbe0;
+    font: 14px/1.6 ui-monospace, Consolas, "Courier New", monospace;
+}
+
+h1 { font-size: 15px; font-weight: 600; margin: 0 0 12px; color: #8fa3b8; }
+
+#app { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+
+/* ---------- 左：地图与预览 ---------- */
+
+#where { margin-bottom: 8px; color: #9fb3c8; }
+
+#grid {
+    display: grid; gap: 2px; padding: 6px;
+    background: #0a0c0f; border: 1px solid #262b33; border-radius: 8px;
+}
+
+.cell {
+    width: 36px; height: 36px; border-radius: 4px; position: relative;
+    background: #12161c; color: #c9d1d9; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; user-select: none;
+}
+.cell:hover { background: #1d2530; }
+/* 可交互：以你为中心的 3×3 */
+.cell.active { background: #1a2430; box-shadow: inset 0 0 0 1px #35506b; }
+.cell.actor { background: #24405e; color: #cfe3ff; font-weight: 700; }
+.cell.selected { box-shadow: inset 0 0 0 2px #6ea8fe; }
+.cell.creature { color: #f0a35e; }
+.cell.item { color: #7fd18b; }
+.cell.thing { color: #9aa7b4; }
+.cell .more { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #8b97a5; }
+
+/* ---------- 地形 ---------- */
+
+.cell.wall { background: #23262c; color: #5a636e; }
+.cell.tree { background: #16221a; color: #4e8a5a; }
+.cell.water { background: #12222e; color: #4a88a8; }
+.cell.door { background: #241f14; color: #b08a4a; }
+
+/* 相机窗口之外（地图边界外）的虚无 */
+.cell.void { background: #07080a; }
+
+.legend { margin-top: 8px; color: #6b7684; font-size: 12px; }
+
+/* ---------- 右：面板 ---------- */
+
+#right { flex: 1; min-width: 380px; display: flex; flex-direction: column; gap: 10px; }
+
+.panel {
+    background: #0d0f12; border: 1px solid #262b33; border-radius: 8px; padding: 10px;
+}
+
+.panel-title { color: #8fa3b8; font-size: 12px; margin-bottom: 6px; letter-spacing: .5px; }
+
+.row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.row .name { min-width: 6em; }
+.row .name.creature { color: #f0a35e; }
+.row .name.item { color: #7fd18b; }
+.row .name.thing { color: #9aa7b4; }
+.row .sum { color: #6b7684; font-size: 12px; flex: 1; }
+.row .actions { display: flex; gap: 4px; }
+
+.empty { color: #55606d; font-size: 12px; }
+.group { margin-bottom: 6px; }
+.group-label { color: #6b7684; font-size: 12px; margin: 4px 0; }
+
+button.mini {
+    padding: 1px 8px; font-size: 12px; border-radius: 4px;
+    border: 1px solid #2b313a; background: #1b2028; color: #b9c4d0; cursor: pointer;
+}
+button.mini:hover { background: #232a34; }
+
+/* ---------- 命令图鉴 ---------- */
+
+#cmd-search {
+    width: 100%; box-sizing: border-box; margin-bottom: 6px;
+    padding: 5px 8px; border-radius: 5px; border: 1px solid #2b313a;
+    background: #0a0c0f; color: inherit; font: inherit; outline: none;
+}
+#cmd-search:focus { border-color: #3d6ea8; }
+
+#cmd-list { max-height: 170px; overflow-y: auto; }
+
+.cmd-row {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 2px 4px; border-radius: 4px; cursor: pointer;
+}
+.cmd-row:hover { background: #1b2028; }
+.cmd-label { color: #b9c4d0; min-width: 5em; }
+.cmd-usage { color: #6b7684; font-size: 12px; }
+
+/* ---------- 日志与输入 ---------- */
+
+#log {
+    height: 220px; overflow-y: auto; padding: 10px;
+    background: #0d0f12; border: 1px solid #262b33; border-radius: 8px;
+    white-space: pre-wrap; word-break: break-word;
+}
+
+/* 输出按类型着色，与 [变化] / [提示] / [叙述] 等标记对应 */
+#log .cmd { color: #6ea8fe; }
+#log .msg { color: #c9d1d9; }
+#log .change { color: #c9d1d9; }
+#log .narrate { color: #9fd0a0; }
+#log .hint { color: #f0a35e; }
+#log .status { color: #b9a7e0; }
+#log .event { color: #e07a7a; }
+#log .time { color: #8fa3b8; }
+
+form { display: flex; gap: 8px; }
+
+input.cmd {
+    flex: 1; padding: 9px 11px; border-radius: 6px;
+    border: 1px solid #2b313a; background: #0d0f12; color: inherit;
+    font: inherit; outline: none;
+}
+input.cmd:focus { border-color: #3d6ea8; }
+
+button.main {
+    padding: 9px 14px; border-radius: 6px; border: 1px solid #2b313a;
+    background: #1b2028; color: inherit; font: inherit; cursor: pointer;
+}
+button.main:hover { background: #232a34; }
+
+/* ---------- 日志头 ---------- */
+
+#log-wrap { position: relative; }
+
+.log-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 4px;
+}
+.log-head .panel-title { margin: 0; }
+
+/* ---------- 角落提示：次要事件弹一下就消失 ---------- */
+
+#toasts {
+    position: fixed; right: 14px; bottom: 14px;
+    display: flex; flex-direction: column; gap: 6px;
+    pointer-events: none; z-index: 40; max-width: 340px;
+}
+
+.toast {
+    background: rgba(20, 24, 30, .92);
+    border: 1px solid #2b313a; border-radius: 6px;
+    padding: 5px 10px; font-size: 12px; color: #8b97a5;
+    opacity: 0; transform: translateY(6px);
+    animation: toast-in .18s ease-out forwards, toast-out .5s ease-in 3s forwards;
+}
+
+@keyframes toast-in { to { opacity: .9; transform: translateY(0); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(4px); } }
+
+/* ---------- 事件历史抽屉 ---------- */
+
+.drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 92vw;
+    background: #0d0f12; border-left: 1px solid #262b33;
+    display: flex; flex-direction: column; z-index: 50;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, .45);
+}
+.drawer.hidden { display: none; }
+
+.drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-bottom: 1px solid #262b33; color: #8fa3b8;
+}
+
+#history-list {
+    flex: 1; overflow-y: auto; padding: 10px 12px;
+    font-size: 12px; line-height: 1.7;
+}
+#history-list div { white-space: pre-wrap; word-break: break-word; }

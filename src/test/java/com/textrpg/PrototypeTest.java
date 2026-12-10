@@ -1,13 +1,14 @@
 package com.textrpg;
 
-import com.textrpg.component.Change;
-import com.textrpg.component.Entity;
-import com.textrpg.content.ContentException;
-import com.textrpg.content.ContentLoader;
-import com.textrpg.content.PrototypeCatalog;
-import com.textrpg.engine.Applicator;
-import com.textrpg.game.Session;
-import com.textrpg.game.World;
+import com.textrpg.core.component.Change;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.content.base.ContentException;
+import com.textrpg.core.content.load.InstanceLoader;
+import com.textrpg.core.content.catalog.PrototypeCatalog;
+import com.textrpg.core.content.load.TerrainLoader;
+import com.textrpg.core.engine.Applicator;
+import com.textrpg.app.Session;
+import com.textrpg.core.model.world.World;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -25,13 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PrototypeTest {
 
     private static PrototypeCatalog catalog() {
-        return PrototypeCatalog.load("/content/prototypes.yaml");
+        return PrototypeCatalog.load("/content/template/prototypes.yaml");
     }
 
     @Test
     void instanceTakesAttributesFromItsPrototype() {
         World world = new World();
-        ContentLoader.loadEntities(world, "/content/entities.yaml", catalog());
+        // 地区由地形创建；实体后加载
+        TerrainLoader.load(world, "/content/world/district1/terrain.yaml", catalog());
+        InstanceLoader.load(world, "/content/world/district1/instance.yaml", catalog());
 
         Entity slime = world.findByName("史莱姆").get(0);
 
@@ -43,7 +46,7 @@ class PrototypeTest {
     @Test
     void instanceAttrsOverrideThePrototype() {
         World world = new World();
-        ContentLoader.loadEntities(world, "/content/override.yaml", catalog());
+        InstanceLoader.load(world, "/content/override.yaml", catalog());
 
         Entity weak = world.findByName("弱哥布林").get(0);
 
@@ -56,14 +59,14 @@ class PrototypeTest {
         World world = new World();
 
         assertThrows(ContentException.class,
-                () -> ContentLoader.loadEntities(world, "/content/unknown-prototype.yaml", catalog()));
+                () -> InstanceLoader.load(world, "/content/unknown-prototype.yaml", catalog()));
     }
 
     @Test
     void emptyCatalogSkipsMergeAndValidation() {
         // 单元测试常用的空表模式：不合并、不校验，行为与引入原型表之前一致
         World world = new World();
-        ContentLoader.loadEntities(world, "/content/override.yaml", PrototypeCatalog.empty());
+        InstanceLoader.load(world, "/content/override.yaml", PrototypeCatalog.empty());
 
         Entity weak = world.findByName("弱哥布林").get(0);
         assertEquals(3.0, weak.attr("hp", 0.0), 1e-9);
@@ -87,7 +90,8 @@ class PrototypeTest {
     @Test
     void derivedEntityOverridesPrototypeButKeepsTheRest() {
         World world = new World();
-        ContentLoader.loadEntities(world, "/content/entities.yaml", catalog());
+        TerrainLoader.load(world, "/content/world/district1/terrain.yaml", catalog());
+        InstanceLoader.load(world, "/content/world/district1/instance.yaml", catalog());
         Entity bottle = world.findByName("玻璃瓶").get(0);
 
         Change.CreateEntity create = new Change.CreateEntity(
@@ -106,6 +110,6 @@ class PrototypeTest {
 
         List<String> lines = session.execute("look 史莱姆");
 
-        assertTrue(lines.stream().anyMatch(l -> l.contains("hp = 5")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains("生命 = 5")), lines.toString());
     }
 }

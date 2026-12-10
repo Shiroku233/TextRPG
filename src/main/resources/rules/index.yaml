@@ -7,6 +7,8 @@
 #   combat.yaml  战斗：伤害结算
 #   item.yaml    物品：拿、放、收、折、扔、碎、吃、采
 #   fire.yaml    火：点燃、熄灭
+#   water.yaml   水：潮湿、溺水
+#   move.yaml    移动、游荡、逃跑
 #   time.yaml    时间与身体：等待、休息
 #
 # ---------------------------------------------------------------------------
@@ -36,5 +38,7 @@ files:
   - combat.yaml
   - item.yaml
   - fire.yaml
+  - water.yaml
+  - place.yaml
   - time.yaml
   - move.yaml

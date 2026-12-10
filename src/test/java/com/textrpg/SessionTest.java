@@ -1,7 +1,7 @@
 package com.textrpg;
 
-import com.textrpg.component.Entity;
-import com.textrpg.game.Session;
+import com.textrpg.core.component.Entity;
+import com.textrpg.app.Session;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,9 +23,9 @@ class SessionTest {
         List<String> lines = new Session().execute("attack 哥布林");
 
         assertEquals(1, lines.size(), lines.toString());
-        // 形如 "哥布林#3.hp -4 → 6"（6 是力量，2 是防御）
-        assertTrue(lines.get(0).startsWith("哥布林#"), lines.toString());
-        assertTrue(lines.get(0).contains(".hp"), lines.toString());
+        // 形如 "[变化] 哥布林#3 生命 -4 → 6"
+        assertTrue(lines.get(0).contains("哥布林#"), lines.toString());
+        assertTrue(lines.get(0).contains("生命"), lines.toString());
         assertTrue(lines.get(0).endsWith("→ 6"), lines.toString());
     }
 
@@ -35,13 +35,13 @@ class SessionTest {
 
         assertEquals(3, lines.size(), lines.toString());
         assertTrue(lines.get(0).contains("创建了 断木棍"), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains(".mass = 0.15")), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains(".broken = true")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains("质量 = 0.15")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains("已折断 = true")), lines.toString());
     }
 
     @Test
     void unknownTargetIsReportedAsText() {
-        assertEquals(List.of("找不到目标: 恐龙"), new Session().execute("attack 恐龙"));
+        assertEquals(List.of("[提示] 找不到目标: 恐龙"), new Session().execute("attack 恐龙"));
     }
 
     @Test
@@ -54,7 +54,7 @@ class SessionTest {
 
     @Test
     void wrongArityShowsUsageFromCatalog() {
-        assertEquals(List.of("用法: attack [物品] <目标>"), new Session().execute("attack"));
+        assertEquals(List.of("[提示] 用法: attack [物品] <目标>"), new Session().execute("attack"));
     }
 
     @Test
@@ -66,9 +66,9 @@ class SessionTest {
         List<String> lines = session.execute("attack 匕首 哥布林");
 
         assertEquals(3, lines.size(), lines.toString());
-        assertTrue(lines.get(0).startsWith("哥布林#"), lines.toString());
+        assertTrue(lines.get(0).contains("哥布林#"), lines.toString());
         assertTrue(lines.get(0).endsWith("-4 → 6"), lines.toString());
-        assertEquals("锋利加成", lines.get(1), "锋利加成应当自成一解释行");
+        assertEquals("[叙述] 锋利加成", lines.get(1), "锋利加成应当自成一解释行");
         assertTrue(lines.get(2).endsWith("-2 → 4"), lines.toString());
     }
 
@@ -106,7 +106,7 @@ class SessionTest {
 
     @Test
     void renameWithoutNewNameShowsUsage() {
-        assertEquals(List.of("用法: rename <目标> <新名字>"),
+        assertEquals(List.of("[提示] 用法: rename <目标> <新名字>"),
                 new Session().execute("rename 木棍"));
     }
 
@@ -191,7 +191,7 @@ class SessionTest {
 
     @Test
     void missingItemIsReported() {
-        assertEquals(List.of("找不到物品: 不存在"), new Session().execute("attack 不存在 哥布林"));
+        assertEquals(List.of("[提示] 找不到物品: 不存在"), new Session().execute("attack 不存在 哥布林"));
     }
 
     @Test
@@ -199,7 +199,7 @@ class SessionTest {
         // 史莱姆在 (6,6)，玩家在 (3,4)，距离 3
         List<String> lines = new Session().execute("attack 史莱姆");
 
-        assertEquals(List.of("条件不满足"), lines);
+        assertEquals(List.of("[提示] 条件不满足"), lines);
     }
 
     @Test
@@ -226,7 +226,7 @@ class SessionTest {
         List<String> lines = new Session().execute("look 木棍");
 
         assertTrue(lines.get(0).contains("木棍"), lines.toString());
-        assertTrue(lines.stream().anyMatch(l -> l.contains("mass = 0.3")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains("质量 = 0.3")), lines.toString());
     }
 
     @Test
@@ -262,7 +262,10 @@ class SessionTest {
         session.execute("stow 木棍");
 
         Entity stick = session.world().findByName("木棍").get(0);
-        assertEquals("bag", stick.attr("slot"));
+        Entity bag = session.world().findByName("背包").get(0);
+
+        assertEquals(bag, session.world().parentOf(stick).orElseThrow(),
+                "收进背包 = 变成背包实体的子实体");
     }
 
     @Test
@@ -279,7 +282,7 @@ class SessionTest {
     @Test
     void stowRequiresHoldingTheItem() {
         // 木棍还在地上，不在身上
-        assertEquals(List.of("条件不满足"), new Session().execute("stow 木棍"));
+        assertEquals(List.of("[提示] 条件不满足"), new Session().execute("stow 木棍"));
     }
 
     @Test
@@ -294,7 +297,7 @@ class SessionTest {
         Entity chosen = halves.get(0);
         List<String> lines = session.execute("ignite " + chosen.name());
 
-        assertTrue(lines.stream().anyMatch(l -> l.contains(".burning = true")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.contains("燃烧 = true")), lines.toString());
         assertEquals(Boolean.TRUE, chosen.attr("burning"));
         assertNull(halves.get(1).attr("burning"), "另一段不该被点着");
     }
@@ -305,7 +308,7 @@ class SessionTest {
         session.execute("break 木棍");
         session.execute("break 木棍");
 
-        assertEquals(List.of("有多样东西叫 断木棍，请说得更具体"),
+        assertEquals(List.of("[提示] 有多样东西叫 断木棍，请说得更具体"),
                 session.execute("ignite 断木棍"));
     }
 
@@ -342,7 +345,7 @@ class SessionTest {
 
         List<String> lines = session.execute("ignite 断木棍");
 
-        assertTrue(lines.stream().anyMatch(l -> l.startsWith("断木棍#") && l.contains(".burning = true")),
+        assertTrue(lines.stream().anyMatch(l -> l.contains("断木棍#") && l.contains("燃烧 = true")),
                 "断木棍应当继承原木棍的燃点，从而可以被点燃：" + lines);
     }
 

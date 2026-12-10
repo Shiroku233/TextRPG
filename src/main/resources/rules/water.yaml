@@ -1,0 +1,26 @@
+# 水：潮湿会逐渐升级为溺水。
+#
+# 状态本身由地形驱动（terrain/water 的 enter_status: 潮湿），
+# 这里只写"在水里会怎样"。
+
+- id: water.wet.tick
+  action: wet_tick
+  when: "prototypeOf(standingOn($target)) == 'terrain/water'"
+  effects:
+    - op: STATUS_ADD
+      target: "= $target"
+      status: drowning
+      duration: 120
+    - op: NARRATE
+      text: 水没过了胸口
+
+- id: water.drown.tick
+  action: drown_tick
+  when: "hasAttr($target, 'hp') and hasAttr($target, 'dead') == false"
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: "= 0.0 - 2.0"
+    - op: NARRATE
+      text: 呛了一口水

@@ -1,10 +1,9 @@
 package com.textrpg;
 
-import com.textrpg.component.Entity;
-import com.textrpg.game.Session;
+import com.textrpg.core.component.Cell;
+import com.textrpg.core.component.Entity;
+import com.textrpg.app.Session;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +23,9 @@ class AiTest {
     @Test
     void npcsActWhileThePlayerWaits() {
         Session session = new Session(true);
+        // 把血量抬高，避免测试中途被打死复活，干扰断言
+        session.world().setEntityAttr(session.player(), "hp", 200.0);
+        session.world().setEntityAttr(session.player(), "max_hp", 200.0);
         double before = session.player().attr("hp", 0.0);
 
         session.execute("wait");   // 60 秒，哥布林每 5 秒行动一次
@@ -35,11 +37,13 @@ class AiTest {
     @Test
     void damageComesFromTheSameRuleAsThePlayer() {
         Session session = new Session(true);
+        session.world().setEntityAttr(session.player(), "hp", 200.0);
+        session.world().setEntityAttr(session.player(), "max_hp", 200.0);
+
         session.execute("wait");
 
-        // 哥布林力量 4、玩家防御 0 → 每击 4 点；60 秒内行动 12 次
-        double expected = 20.0 - 4.0 * 12;
-        assertEquals(expected, session.player().attr("hp", 0.0), 1e-9);
+        // 哥布林力量 4、玩家防御 0 → 每击 4 点；60 秒内行动 12 次 = 48
+        assertEquals(200.0 - 4.0 * 12, session.player().attr("hp", 0.0), 1e-9);
     }
 
     @Test
@@ -66,6 +70,22 @@ class AiTest {
         var cell = session.world().cellOf(slime).orElseThrow();
         assertTrue(cell.x() >= 0 && cell.x() < 8 && cell.y() >= 0 && cell.y() < 8,
                 "游荡不能走出网格：" + cell);
+    }
+
+    @Test
+    void woundedEnemyFleesInsteadOfAttacking() {
+        Session session = new Session(true);
+        Entity goblin = byName(session, "哥布林");
+        // 血量低于 4 时，flee 目标排在 attack 之前
+        session.world().setEntityAttr(goblin, "hp", 2.0);
+
+        session.execute("move 北");   // 玩家 (3,4) → (3,3)，花 5 秒
+
+        // 哥布林此时应当远离，而不是贴上来打
+        assertEquals(new Cell(5, 5),
+                session.world().cellOf(goblin).orElseThrow(),
+                "朝远离玩家的方向走一格");
+        assertEquals(20.0, session.player().attr("hp", 0.0), 1e-9, "没挨打");
     }
 
     @Test

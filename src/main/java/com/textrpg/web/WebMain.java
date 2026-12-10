@@ -1,6 +1,6 @@
 package com.textrpg.web;
 
-import com.textrpg.game.Session;
+import com.textrpg.app.Session;
 
 import java.net.BindException;
 

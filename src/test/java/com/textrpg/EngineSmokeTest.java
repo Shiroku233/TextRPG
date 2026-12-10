@@ -1,12 +1,12 @@
 package com.textrpg;
 
-import com.textrpg.component.Intent;
-import com.textrpg.engine.Applicator;
-import com.textrpg.engine.HandleResult;
-import com.textrpg.rule.RuleEngine;
-import com.textrpg.component.Entity;
-import com.textrpg.game.World;
-import com.textrpg.rule.RuleLoader;
+import com.textrpg.core.component.Intent;
+import com.textrpg.core.engine.Applicator;
+import com.textrpg.core.engine.HandleResult;
+import com.textrpg.core.engine.RuleEngine;
+import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
+import com.textrpg.core.model.rule.RuleLoader;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,7 +41,8 @@ class EngineSmokeTest {
     }
 
     private static RuleEngine engine() {
-        return new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"));
+        return new RuleEngine(RuleLoader.loadSet("/rules/index.yaml"),
+                com.textrpg.core.content.load.TemplateLoader.load().capabilities());
     }
 
     @Test

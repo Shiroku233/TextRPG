@@ -5,12 +5,15 @@
 #
 # 公共约定见 index.yaml。
 
-# 点燃：目标是可燃物，且够得着（或者就握在手里）。
-# IGNITABLE 由 capabilities/core.yaml 从 ignition_point 属性推导出来 ——
-# 规则问的是"可不可燃"，不是"燃点是多少"。
+# 点燃：目标是可燃物、够得着，**而且手边必须有火种**。
+# 火种 = 身上带着 fire_source（火石），或旁边有正在烧的东西（burning）。
+# 这条条件让"没有火怎么点火"有了答案，也让点燃后的东西成为新的火源。
 - id: fire.ignite
   action: ignite
   when: "hasCap($target, 'IGNITABLE')
+         and hasAttr($target, 'burning') == false
+         and (nearbyHas($actor, 'fire_source', 1)
+         or nearbyHas($actor, 'burning', 1))
          and ((distance($actor, $target) >= 0 
          and distance($actor, $target) <= 1)
          or contains($actor, $target))"
@@ -21,6 +24,20 @@
       target: "= $target"
       status: burning
       duration: 600
+
+# 燃烧的周期效果：每 60 秒掉 1 点血（见 statuses.yaml 的 every / tickAction）。
+# 谁烧起来了都走这条 —— 木棍、哥布林、玩家没有区别。
+- id: fire.burn.tick
+  action: burn_tick
+  when: "hasAttr($target, 'hp') 
+         and hasAttr($target, 'dead') == false"
+  effects:
+    - op: ATTR_ADD
+      target: "= $target"
+      key: hp
+      value: "= 0.0 - 1.0"
+    - op: NARRATE
+      text: 被火烧到
 
 # 熄灭：吹灭、浇水都走这一条。手动熄灭与自动到期最终都落到 StatusRemove。
 - id: fire.extinguish
