@@ -1,11 +1,19 @@
 package com.textrpg.core.expr;
 
 import com.textrpg.core.model.capability.Capability;
+import com.textrpg.core.model.capability.CapabilitySet;
 import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.World;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 表达式能调用的全部函数 —— 这就是规则语言的能力边界。
@@ -26,6 +34,8 @@ import java.util.Optional;
  *   <li>{@code arg('name')} —— Intent 里的字面参数；没有则为 null</li>
  *   <li>{@code gridWidth(space)} / {@code gridHeight(space)} —— 网格边长；不是网格时 -1</li>
  *   <li>{@code rollInt(lo, hi)} —— [lo, hi] 闭区间随机整数</li>
+ *   <li>{@code reach(e, other)} —— e 够得着 other：相邻，或 other 装在 e 身上（含箱子套箱子）</li>
+ *   <li>{@code heatNear(e, radius)} —— 半径内（含身上）正在燃烧的东西里最大的火势</li>
  *   <li>{@code cellX(e)} / {@code cellY(e)} —— 格坐标；没有坐标时为 -1</li>
  *   <li>{@code distance(a, b)} —— 切比雪夫距离；不可比时为 -1</li>
  *   <li>{@code samePlace(a, b)} —— 是否处在同一个空间</li>
@@ -39,6 +49,12 @@ import java.util.Optional;
  *   <li>{@code prototypeOf(e)} —— 原型键</li>
  *   <li>{@code byName(name)} —— 按名字找第一个实体</li>
  *   <li>{@code nearbyHas(e, key, radius)} —— 身上或附近有没有带某标记的东西</li>
+ *   <li>{@code nearbyCap(e, cap, radius)} —— 身上或附近有没有具备某能力的实体</li>
+ *   <li>{@code id(e)} —— 实体编号（用于锁定目标）；不是实体时为 0</li>
+ *   <li>{@code inSlot(e, name)} —— 实体是否在某个名字的槽里（躲藏判据）</li>
+ *   <li>{@code stepX(e, target)} / {@code stepY(e, target)} —— 朝目标走一步的下一格坐标（绕开阻挡）；无路可走时原地</li>
+ *   <li>{@code distanceToCell(e, x, y)} —— 实体到某格的切比雪夫距离；没有坐标时 -1</li>
+ *   <li>{@code nearbyTerrain(e, prototype, radius)} —— 附近有没有某种地形（脚下也算）</li>
  *   <li>{@code countSlot(e, slot)} —— 某个槽里有几件（手按件数限量）</li>
  *   <li>{@code slotMass(e, slot)} —— 某个槽里东西的总质量（背包按重量限量）</li>
  *   <li>{@code roll()} —— [0,1) 随机数</li>
@@ -83,6 +99,15 @@ public final class BuiltinFunctions {
             case "samePlace" -> samePlace(name, args, ctx);
             case "contains" -> contains(name, args, ctx);
             case "nearbyHas" -> nearbyHas(name, args, ctx);
+            case "nearbyCap" -> nearbyCap(name, args, ctx);
+            case "id" -> id(name, args);
+            case "inSlot" -> inSlot(name, args, ctx);
+            case "stepX" -> stepToward(name, args, ctx, true);
+            case "stepY" -> stepToward(name, args, ctx, false);
+            case "distanceToCell" -> distanceToCell(name, args, ctx);
+            case "nearbyTerrain" -> nearbyTerrain(name, args, ctx);
+            case "reach" -> reach(name, args, ctx);
+            case "heatNear" -> heatNear(name, args, ctx);
             case "containerOf" -> containerOf(name, args, ctx);
             case "contentsMass" -> contentsMass(name, args, ctx);
             case "canWalk" -> canWalk(name, args, ctx);
@@ -296,7 +321,7 @@ public final class BuiltinFunctions {
         double radius = Values.num(args.get(2), name);
         if (center == null) return Boolean.FALSE;
 
-        for (Entity carried : ctx.world().contents(center)) {
+        for (Entity carried : ctx.world().descendants(center)) {
             if (truthy(carried.attr(key))) return Boolean.TRUE;
         }
 
@@ -312,6 +337,250 @@ public final class BuiltinFunctions {
         return Boolean.FALSE;
     }
 
+    /**
+     * {@code nearbyTerrain(e, prototype, radius)}：附近有没有某种地形（脚下也算）。
+     * <p>
+     * 用于"旁边有水才能接水/钓鱼"这类环境条件。地形查询走 World 的格索引，
+     * 所以半径扫描是 (2r+1)² 次查表，不是整空间遍历。
+     */
+    private static Object nearbyTerrain(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 3, 3);
+        Entity center = Values.entity(args.get(0), name);
+        String prototype = Values.str(args.get(1), name);
+        int radius = (int) Values.num(args.get(2), name);
+        if (center == null || radius < 0) return Boolean.FALSE;
+
+        Entity space = ctx.world().locationOf(center).orElse(null);
+        Cell cell = ctx.world().cellOf(center).orElse(null);
+        if (space == null || cell == null) return Boolean.FALSE;
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                Entity terrain = ctx.world()
+                        .terrainAt(space, new Cell(cell.x() + dx, cell.y() + dy))
+                        .orElse(null);
+                if (terrain != null && prototype.equals(terrain.prototype())) {
+                    return Boolean.TRUE;
+                }
+            }
+        }
+        return Boolean.FALSE;
+    }
+
+    /**
+     * {@code reach(e, other)}：e 够得着 other。
+     * <p>
+     * 两种情况算够得着：
+     * <ul>
+     *   <li>距离 0 或 1（同一格或相邻格）；</li>
+     *   <li>other 装在 e 身上（手、背包、手里的箱子——沿父链任一层）。</li>
+     * </ul>
+     * 为什么不用 {@code distance}：拿在手上的箱子没有坐标，里面的苹果
+     * {@code distance} 是 -1，会变成"拿不到自己抱着的东西"。
+     */
+    private static Object reach(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity e = Values.entity(args.get(0), name);
+        Entity other = Values.entity(args.get(1), name);
+        if (e == null || other == null) return Boolean.FALSE;
+        if (e.id() == other.id()) return Boolean.TRUE;
+
+        double distance = ctx.world().distance(e, other);
+        if (distance >= 0 && distance <= 1) return Boolean.TRUE;
+
+        Entity current = ctx.world().parentOf(other).orElse(null);
+        while (current != null) {
+            if (current.id() == e.id()) return Boolean.TRUE;
+            current = ctx.world().parentOf(current).orElse(null);
+        }
+        return Boolean.FALSE;
+    }
+
+    /**
+     * {@code heatNear(e, radius)}：附近最大的火势。
+     * <p>
+     * "火势" = 正在燃烧（有 {@code burning}）的实体的 {@code fire_power} 属性。
+     * 没点着的火把不算，因为没点着的火把没有 {@code burning}。
+     * 火把 1、柴火 3 —— 烤东西需要 2 以上，这样"有火"和"火够大"才分得开。
+     */
+    private static Object heatNear(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity center = Values.entity(args.get(0), name);
+        int radius = (int) Values.num(args.get(1), name);
+        if (center == null || radius < 0) return 0.0;
+
+        double max = 0.0;
+
+        // 身上带着的（点着的火把；背包里的也算）
+        for (Entity carried : ctx.world().descendants(center)) {
+            max = Math.max(max, heatOf(carried));
+        }
+
+        // 同一空间、半径内的（地上的柴火、篝火）
+        Entity space = ctx.world().locationOf(center).orElse(null);
+        if (space != null && ctx.world().hasGrid(space)) {
+            for (Entity other : ctx.world().contents(space)) {
+                double distance = ctx.world().distance(center, other);
+                if (distance < 0 || distance > radius) continue;
+                max = Math.max(max, heatOf(other));
+            }
+        }
+        return max;
+    }
+
+    private static double heatOf(Entity entity) {
+        if (!truthy(entity.attr("burning"))) return 0.0;
+        Object power = entity.attr("fire_power");
+        return (power instanceof Number n) ? n.doubleValue() : 0.0;
+    }
+
+    /**
+     * {@code nearbyCap(e, cap, radius)}：身上或附近有没有具备某能力的实体。
+     * <p>
+     * 与 {@code nearbyHas} 的区别：这里问的是**能力**（由属性推导），不是属性名。
+     * 例如"身边有没有火"＝{@code nearbyCap($actor, 'FLAME', 1)}，
+     * 木棍、木头、魔法火焰只要推导出 FLAME 都算，规则不认识它们的原型。
+     * <p>
+     * 代价：每个候选实体都要现推一次能力，所以半径别开太大。
+     */
+    private static Object nearbyCap(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 3, 3);
+        Entity center = Values.entity(args.get(0), name);
+        String capability = Values.str(args.get(1), name);
+        int radius = (int) Values.num(args.get(2), name);
+        if (center == null || radius < 0) return Boolean.FALSE;
+
+        // 身上带着的（手、背包、背包里的箱子）
+        for (Entity carried : ctx.world().descendants(center)) {
+            if (hasCapability(ctx, carried, capability)) return Boolean.TRUE;
+        }
+
+        // 同一空间、半径内的
+        Entity space = ctx.world().locationOf(center).orElse(null);
+        if (space != null && ctx.world().hasGrid(space)) {
+            for (Entity other : ctx.world().contents(space)) {
+                double distance = ctx.world().distance(center, other);
+                if (distance < 0 || distance > radius) continue;
+                if (hasCapability(ctx, other, capability)) return Boolean.TRUE;
+            }
+        }
+        return Boolean.FALSE;
+    }
+
+    private static boolean hasCapability(EvalContext ctx, Entity entity, String key) {
+        CapabilitySet set = ctx.capabilitiesOf(entity);
+        return set != null && set.get(entity, key).isPresent();
+    }
+
+    /** {@code id(e)}：实体编号；用于把它写进属性（锁定目标）。 */
+    private static Object id(String name, List<Object> args) {
+        arity(name, args, 1, 1);
+        Entity entity = Values.entity(args.get(0), name);
+        return entity == null ? 0.0 : (double) entity.id();
+    }
+
+    /** {@code distanceToCell(e, x, y)}：实体到某个格子的切比雪夫距离。 */
+    private static Object distanceToCell(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 3, 3);
+        Entity entity = Values.entity(args.get(0), name);
+        int x = (int) Values.num(args.get(1), name);
+        int y = (int) Values.num(args.get(2), name);
+        if (entity == null) return -1.0;
+
+        Cell cell = ctx.world().cellOf(entity).orElse(null);
+        if (cell == null) return -1.0;
+
+        return (double) Math.max(Math.abs(cell.x() - x), Math.abs(cell.y() - y));
+    }
+
+    /**
+     * {@code stepX(e, target)} / {@code stepY(e, target)}：朝目标走一步的下一格。
+     * <p>
+     * 用 BFS 找路，所以会绕开墙和水（会躲危险的生物还绕开 danger 地形）。
+     * 找不到路时返回自己当前的坐标（原地），调用方的 MOVE 会静默失败。
+     */
+    private static Object stepToward(String name, List<Object> args, EvalContext ctx, boolean xAxis) {
+        arity(name, args, 2, 2);
+        Entity entity = Values.entity(args.get(0), name);
+        Entity target = Values.entity(args.get(1), name);
+        if (entity == null || target == null) return -1.0;
+
+        Entity space = ctx.world().locationOf(entity).orElse(null);
+        Cell start = ctx.world().cellOf(entity).orElse(null);
+        Cell goal = ctx.world().cellOf(target).orElse(null);
+        if (space == null || start == null || goal == null) return -1.0;
+
+        Cell next = nextStep(ctx.world(), space, start, goal,
+                Boolean.TRUE.equals(entity.attr("avoid_danger")));
+        if (next == null) next = start;
+
+        return (double) (xAxis ? next.x() : next.y());
+    }
+
+    /** BFS 的下一格；八方向，目标格本身允许进入（否则永远够不着水里的目标）。 */
+    private static Cell nextStep(World world, Entity space, Cell start, Cell goal, boolean avoidDanger) {
+        if (start.equals(goal)) return start;
+
+        Deque<Cell> queue = new ArrayDeque<>();
+        Map<Cell, Cell> parent = new HashMap<>();
+        Set<Cell> seen = new HashSet<>();
+
+        queue.add(start);
+        seen.add(start);
+
+        while (!queue.isEmpty()) {
+            Cell current = queue.poll();
+
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (dx == 0 && dy == 0) continue;
+
+                    Cell next = new Cell(current.x() + dx, current.y() + dy);
+                    if (seen.contains(next)) continue;
+
+                    boolean isGoal = next.equals(goal);
+                    if (!isGoal && !world.canWalk(space, next)) continue;
+                    if (!isGoal && avoidDanger && dangerous(world, space, next)) continue;
+
+                    seen.add(next);
+                    parent.put(next, current);
+
+                    if (isGoal) return firstStep(parent, start, goal);
+
+                    queue.add(next);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Cell firstStep(Map<Cell, Cell> parent, Cell start, Cell goal) {
+        Cell current = goal;
+        while (parent.get(current) != null && !parent.get(current).equals(start)) {
+            current = parent.get(current);
+        }
+        return current;
+    }
+
+    private static boolean dangerous(World world, Entity space, Cell cell) {
+        return world.terrainAt(space, cell)
+                .map(t -> t.attr("danger", 0.0) > 0)
+                .orElse(false);
+    }
+
+    /** {@code inSlot(e, name)}：实体是否直接在某个名字的槽里。 */
+    private static Object inSlot(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity entity = Values.entity(args.get(0), name);
+        String slot = Values.str(args.get(1), name);
+        if (entity == null) return Boolean.FALSE;
+
+        Entity parent = ctx.world().parentOf(entity).orElse(null);
+        return parent != null
+                && Boolean.TRUE.equals(parent.attr("slot"))
+                && slot.equals(parent.attr("slot_name"));
+    }
+
     /** 标记算不算"有"：true，或大于 0 的数值。 */
     private static boolean truthy(Object value) {
         if (value instanceof Boolean b) return b;
@@ -319,7 +588,8 @@ public final class BuiltinFunctions {
         return false;
     }
 
-    /** {@code countSlot(e, slot)}：e 身上某个槽里有几件东西。手按件数限量。 */    private static Object countSlot(String name, List<Object> args, EvalContext ctx) {
+    /** {@code countSlot(e, slot)}：e 身上某个槽里有几件东西。手按件数限量。 */
+    private static Object countSlot(String name, List<Object> args, EvalContext ctx) {
         arity(name, args, 2, 2);
         Entity entity = Values.entity(args.get(0), name);
         String slot = Values.str(args.get(1), name);

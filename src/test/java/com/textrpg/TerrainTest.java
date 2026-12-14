@@ -128,6 +128,22 @@ class TerrainTest {
     }
 
     @Test
+    void terrainIndexFollowsMovesAndDestroy() {
+        Session session = new Session();
+        World world = session.world();
+        Entity space = world.locationOf(session.player()).orElseThrow();
+
+        Entity wall = world.terrainAt(space, new Cell(0, 4)).orElseThrow();
+        world.move(wall, space, new Cell(1, 4));
+
+        assertTrue(world.terrainAt(space, new Cell(0, 4)).isEmpty(), "旧格清空");
+        assertEquals(wall, world.terrainAt(space, new Cell(1, 4)).orElseThrow());
+
+        world.destroyEntity(wall);
+        assertTrue(world.terrainAt(space, new Cell(1, 4)).isEmpty(), "销毁后从索引移除");
+    }
+
+    @Test
     void jumpingMoreThanOneCellIsRejected() {
         World world = TestWorld.room();
         Entity player = world.createEntity("玩家", "player");

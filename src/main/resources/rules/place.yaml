@@ -17,6 +17,20 @@
                               attr($target, 'pair_x'),
                               attr($target, 'pair_y')), '门内')"
 
+# 进树洞：只有带 hollow 的树，且树洞空着
+- id: tree.enter.hollow
+  action: enter
+  when: "attr($target, 'hollow', false) == true
+         and countSlot($target, '树洞') == 0
+         and distance($actor, $target) >= 0
+         and distance($actor, $target) <= 1"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= slotOf($target, '树洞')"
+    - op: NARRATE
+      text: 你钻进树洞，外面安静下来
+
 # 放到地形的槽里：墙上挂火把、树冠放苹果。
 # 槽名由地形的 item_slot 决定；槽按需创建。
 - id: item.place

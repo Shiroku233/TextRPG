@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TextRPG</title>
-    <link rel="stylesheet" href="/web/app.css">
+    <link rel="stylesheet" href="/web/app.css?v=6">
 </head>
 <body>
 <h1>TextRPG</h1>
@@ -30,7 +30,9 @@
                 <div id="hand-list"></div>
             </div>
             <div class="group">
-                <div class="group-label">背包</div>
+                <div class="group-label">背包
+                    <button class="mini" id="bag-open" type="button">窗口</button>
+                </div>
                 <div id="bag-list"></div>
             </div>
         </div>
@@ -57,6 +59,15 @@
     </section>
 </div>
 
+<div id="player-panel" class="panel">
+    <div class="player-name" id="player-name">玩家</div>
+    <div class="hp-row">
+        <div class="hp-bar"><div id="hp-fill" class="hp-fill"></div></div>
+        <span id="hp-text" class="hp-text">–</span>
+    </div>
+    <div id="player-statuses" class="statuses"></div>
+</div>
+
 <div id="toasts"></div>
 
 <div id="history" class="drawer hidden">
@@ -67,6 +78,14 @@
     <div id="history-list"></div>
 </div>
 
-<script src="/web/app.js?v=4"></script>
+<div id="bag" class="drawer hidden">
+    <div class="drawer-head">
+        <span id="bag-title">背包</span>
+        <button class="mini" id="bag-close" type="button">关闭</button>
+    </div>
+    <div id="bag-window"></div>
+</div>
+
+<script src="/web/app.js?v=6"></script>
 </body>
 </html>

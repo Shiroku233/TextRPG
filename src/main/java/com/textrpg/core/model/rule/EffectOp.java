@@ -16,6 +16,9 @@ public record EffectOp(String op, Map<String,Object> params) {
     /** 在目标实体的某个属性上加增量。params 需要 target / key / value。 */
     public static final String ATTR_ADD = "ATTR_ADD";
 
+    /** 移除目标实体的某个属性（不存在也不报错）。params 需要 target / key。 */
+    public static final String REMOVE_ATTR = "REMOVE_ATTR";
+
     /**
      * 在世界上创建新实体。params 需要 prototype / name，可选 derivedFrom、at、x/y、attrs。
      * <p>

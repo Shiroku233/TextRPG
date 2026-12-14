@@ -44,6 +44,18 @@ public final class CapabilityDeriver {
         return set;
     }
 
+    /**
+     * 只推导一个实体（不管 intent）。
+     * <p>
+     * 给 {@code nearbyCap(e, cap, radius)} 用：规则要问"旁边的东西有没有某种能力"，
+     * 而旁边的实体不在 intent 里。
+     */
+    public CapabilitySet derive(World world, Entity entity) {
+        CapabilitySet set = new CapabilitySet();
+        deriveInto(set, world, new Intent(entity, null, "", null), entity);
+        return set;
+    }
+
     private void deriveInto(CapabilitySet set, World world, Intent intent, Entity entity) {
         if (entity == null) {
             return;

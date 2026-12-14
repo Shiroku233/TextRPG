@@ -48,6 +48,10 @@ public class World
     // 只有父空间有网格时才有值
     private final Map<Integer,Cell> cells=new HashMap<>();
 
+    // 空间 id → (格子键 → 地形实体 id)。地形是静态布景，
+    // 用索引把 terrainAt 从"扫描整个空间"降到一次查表。
+    private final Map<Integer,Map<Long,Integer>> terrainIndex=new HashMap<>();
+
     public Entity createEntity(String name, String prototype)
     {
         return createEntity(name, prototype, nextId++);
@@ -135,6 +139,61 @@ public class World
         }
         detach(e);
         entities.remove(e.id());
+    }
+
+    /**
+     * 销毁实体，但先把所有后代（人、物品、槽里的东西）弹到它所在的格子上。
+     * <p>
+     * 用于"树倒了"：树下的人、树冠的果子要掉到地上，而不是跟着树一起消失。
+     * 槽本身不保留（空槽没有意义），普通内容物直接落到格子。
+     */
+    public void destroyAndEject(Entity e)
+    {
+        if (e == null) {
+            throw new IllegalArgumentException("destroyAndEject: 实体为 null");
+        }
+
+        Entity space = locationOf(e).orElse(null);
+        Cell cell = cellOf(e).orElse(null);
+        if (space == null || cell == null) {
+            destroyEntity(e);
+            return;
+        }
+
+        for (Entity child : new ArrayList<>(contents(e))) {
+            ejectRecursive(child, space, cell);
+        }
+        destroyEntity(e);
+    }
+
+    /** 先递归弹出子孙，再移动自己；槽是空壳，弹出后直接销毁。 */
+    private void ejectRecursive(Entity node, Entity space, Cell cell)
+    {
+        for (Entity child : new ArrayList<>(contents(node))) {
+            ejectRecursive(child, space, cell);
+        }
+
+        if (Boolean.TRUE.equals(node.attr("slot"))) {
+            destroyEntity(node);
+        } else {
+            // 直接落格：不能走 move 的"进入地形槽"重定向，
+            // 否则树还没销毁，人会被塞回树下槽。
+            placeAt(node, space, cell);
+        }
+    }
+
+    /** 把实体直接放到某格，绕开"进入地形槽"的语义（只给弹出用）。 */
+    private void placeAt(Entity child, Entity space, Cell cell)
+    {
+        detach(child);
+        parents.put(child.id(), space.id());
+        children.computeIfAbsent(space.id(), k -> new ArrayList<>()).add(child.id());
+        cells.put(child.id(), cell);
+
+        if (Boolean.TRUE.equals(child.attr("terrain"))) {
+            terrainIndex.computeIfAbsent(space.id(), k -> new HashMap<>())
+                    .put(cellKey(cell), child.id());
+        }
     }
 
     // ---------------- 时间 ----------------
@@ -291,6 +350,12 @@ public class World
         parents.put(child.id(), parent.id());
         children.computeIfAbsent(parent.id(), k -> new ArrayList<>()).add(child.id());
         if (cell != null) cells.put(child.id(), cell);
+
+        // 地形进索引，供 terrainAt 常数时间查询
+        if (cell != null && Boolean.TRUE.equals(child.attr("terrain"))) {
+            terrainIndex.computeIfAbsent(parent.id(), k -> new HashMap<>())
+                    .put(cellKey(cell), child.id());
+        }
     }
 
     /** 实体自己记的坐标（不沿父链解析）。 */
@@ -362,11 +427,21 @@ public class World
     public Optional<Entity> terrainAt(Entity space, Cell cell)
     {
         if (space == null || cell == null) return Optional.empty();
-        for (Entity e : contents(space)) {
-            if (!Boolean.TRUE.equals(e.attr("terrain"))) continue;
-            if (cell.equals(cells.get(e.id()))) return Optional.of(e);
-        }
-        return Optional.empty();
+
+        Map<Long, Integer> index = terrainIndex.get(space.id());
+        if (index == null) return Optional.empty();
+
+        Integer id = index.get(cellKey(cell));
+        if (id == null) return Optional.empty();
+
+        Entity terrain = entities.get(id);
+        return (terrain == null) ? Optional.empty() : Optional.of(terrain);
+    }
+
+    /** 格子 → 索引键。x/y 各占 32 位，够用且没有装箱。 */
+    private static long cellKey(Cell cell)
+    {
+        return ((long) cell.x() << 32) ^ (cell.y() & 0xffffffffL);
     }
 
     /** 实体此刻脚下的地形（沿父链找带 terrain 标记的祖先）；空地为空。 */
@@ -496,10 +571,19 @@ public class World
 
     private void detach(Entity child)
     {
-        cells.remove(child.id());
+        Cell oldCell = cells.remove(child.id());
 
         Integer oldParent = parents.remove(child.id());
         if (oldParent == null) return;
+
+        // 地形离开原格：同步清掉索引
+        if (oldCell != null && Boolean.TRUE.equals(child.attr("terrain"))) {
+            Map<Long, Integer> index = terrainIndex.get(oldParent);
+            if (index != null) {
+                index.remove(cellKey(oldCell));
+                if (index.isEmpty()) terrainIndex.remove(oldParent);
+            }
+        }
 
         List<Integer> siblings = children.get(oldParent);
         if (siblings == null) return;

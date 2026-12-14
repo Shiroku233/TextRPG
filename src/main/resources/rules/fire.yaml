@@ -6,14 +6,15 @@
 # 公共约定见 index.yaml。
 
 # 点燃：目标是可燃物、够得着，**而且手边必须有火种**。
-# 火种 = 身上带着 fire_source（火石），或旁边有正在烧的东西（burning）。
-# 这条条件让"没有火怎么点火"有了答案，也让点燃后的东西成为新的火源。
+# 火种 = 身上带着 fire_source（火石），或旁边有正在烧的东西（火势 > 0）。
+#
+# 火是状态，不是物类：点燃时改名、加燃烧、加火势；
+# 木棍 → 火把、木头 → 柴火，原型始终是原料。
 - id: fire.ignite
   action: ignite
   when: "hasCap($target, 'IGNITABLE')
          and hasAttr($target, 'burning') == false
-         and (nearbyHas($actor, 'fire_source', 1)
-         or nearbyHas($actor, 'burning', 1))
+         and (nearbyHas($actor, 'fire_source', 1) or nearbyCap($actor, 'FLAME', 1))
          and ((distance($actor, $target) >= 0 
          and distance($actor, $target) <= 1)
          or contains($actor, $target))"
@@ -24,13 +25,23 @@
       target: "= $target"
       status: burning
       duration: 600
+    - op: SET_NAME
+      target: "= $target"
+      name: "= attr($target, 'burn_name', '火把')"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: fire_power
+      value: "= attr($target, 'burn_power', 1.0)"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: original_name
+      value: "= attr($target, 'cold_name', '木棍')"
 
 # 燃烧的周期效果：每 60 秒掉 1 点血（见 statuses.yaml 的 every / tickAction）。
 # 谁烧起来了都走这条 —— 木棍、哥布林、玩家没有区别。
 - id: fire.burn.tick
   action: burn_tick
-  when: "hasAttr($target, 'hp') 
-         and hasAttr($target, 'dead') == false"
+  when: "hasCap($target, 'LIVING') and hasAttr($target, 'dead') == false"
   effects:
     - op: ATTR_ADD
       target: "= $target"
@@ -39,10 +50,32 @@
     - op: NARRATE
       text: 被火烧到
 
+# 烧完：状态到期时由 statuses.yaml 的 expireAction 触发。
+# 恢复原料的名字、去掉火势、扣掉烧掉的质量 —— 这一条只对"材料"生效。
+- id: fire.burnout
+  action: burn_out
+  when: "hasAttr($target, 'original_name')"
+  effects:
+    - op: SET_NAME
+      target: "= $target"
+      name: "= attr($target, 'original_name')"
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: fire_power
+    - op: ATTR_ADD
+      target: "= $target"
+      key: mass
+      value: "= 0.0 - attr($target, 'burn_mass_loss', 0.05)"
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: original_name
+    - op: NARRATE
+      text: 烧完了一截
+
 # 熄灭：吹灭、浇水都走这一条。手动熄灭与自动到期最终都落到 StatusRemove。
 - id: fire.extinguish
   action: extinguish
-  when: "hasAttr($target, 'burning')
+  when: "hasCap($target, 'FLAME')
          and ((distance($actor, $target) >= 0 
          and distance($actor, $target) <= 1)
          or contains($actor, $target))"
@@ -52,3 +85,51 @@
       status: burning
     - op: NARRATE
       text: 熄灭了
+
+# 熄灭材料：名字与火势也要一起收回去（普通燃烧物没有 original_name，不匹配）。
+- id: fire.extinguish.material
+  action: extinguish
+  when: "hasAttr($target, 'original_name')"
+  effects:
+    - op: SET_NAME
+      target: "= $target"
+      name: "= attr($target, 'original_name')"
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: fire_power
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: original_name
+
+# 烤：火势 >= 2 才够热。
+# 能不能烤由能力 RAW_FOOD 决定，烤成什么由能力参数 cookTo 决定 ——
+# 加一种新食材只要写 raw: true + cook_to，不用改规则。
+- id: fire.cook
+  action: cook
+  when: "hasCap($item, 'RAW_FOOD') and heatNear($actor, 1) >= 2"
+  effects:
+    - op: ENT_DESTROY
+      target: "= $item"
+    - op: ENT_CREATE
+      prototype: "= capParam($item, 'RAW_FOOD', 'cookTo')"
+      name: "= attr($item, 'cook_name', '烤物')"
+      at: "= location($actor)"
+      x: "= cellX($actor)"
+      y: "= cellY($actor)"
+    - op: NARRATE
+      text: 鱼皮烤得焦黄，香味散了出来
+
+# 火不够大：只解释，不消耗食材。
+- id: fire.cook.toosmall
+  action: cook
+  when: "hasCap($item, 'RAW_FOOD') and heatNear($actor, 1) < 2"
+  effects:
+    - op: NARRATE
+      text: 火太小了，烤不熟
+
+- id: fire.cook.wrong
+  action: cook
+  when: "hasCap($item, 'RAW_FOOD') == false"
+  effects:
+    - op: NARRATE
+      text: 这东西没法烤

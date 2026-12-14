@@ -3,6 +3,7 @@ package com.textrpg.core.engine;
 import com.textrpg.core.content.catalog.AiCatalog;
 import com.textrpg.core.model.capability.CapabilityDef;
 import com.textrpg.core.model.capability.CapabilitySet;
+import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.component.Intent;
 import com.textrpg.core.expr.EvalContext;
@@ -122,6 +123,15 @@ public final class AiDirector {
      * 敌对 = faction 不同且有血条。玩家和怪物都靠 faction 区分，不写死名字。
      */
     private Entity resolveTarget(World world, Entity actor, AiCatalog.TargetMode mode) {
+        if (mode == AiCatalog.TargetMode.PREY) {
+            return lockedPrey(world, actor);
+        }
+        if (mode == AiCatalog.TargetMode.SMELL_PREY) {
+            return smellPrey(world, actor);
+        }
+        if (mode == AiCatalog.TargetMode.AREA_NEAREST) {
+            return areaNearest(world, actor);
+        }
         if (mode != AiCatalog.TargetMode.NEAREST) return null;
 
         Entity space = world.locationOf(actor).orElse(null);
@@ -136,6 +146,7 @@ public final class AiDirector {
             if (other.id() == actor.id()) continue;
             if (!other.hasAttr("hp")) continue;
             if (other.hasAttr("dead")) continue;    // 不打尸体
+            if (concealed(world, other)) continue;  // 躲在树洞里看不见
             if (Objects.equals(other.attr("faction"), faction)) continue;
 
             double distance = world.distance(actor, other);
@@ -146,5 +157,112 @@ public final class AiDirector {
             }
         }
         return best;
+    }
+
+    /** 狩猎锁定的猎物：按 prey_id 查，死了或不在同一空间就视为没有。 */
+    private Entity lockedPrey(World world, Entity actor) {
+        Object raw = actor.attr("prey_id");
+        if (!(raw instanceof Number n)) return null;
+
+        Entity prey = world.findById(n.intValue()).orElse(null);
+        if (prey == null) return null;
+        if (!prey.hasAttr("hp") || prey.hasAttr("dead")) return null;
+        if (concealed(world, prey)) return null;
+        if (!Objects.equals(world.locationOf(prey).orElse(null),
+                world.locationOf(actor).orElse(null))) {
+            return null;
+        }
+        return prey;
+    }
+
+    /**
+     * 闻到气味后的猎物选择：最近的 scent → 离它最近的生物（排除自己、同类、尸体）。
+     */
+    private Entity smellPrey(World world, Entity actor) {
+        Entity space = world.locationOf(actor).orElse(null);
+        if (space == null || !world.hasGrid(space)) return null;
+
+        double radius = actor.attr("smell_radius", 10.0);
+
+        Entity scent = null;
+        Cell scentCell = null;
+        double bestScent = Double.MAX_VALUE;
+        for (Entity other : world.descendants(space)) {
+            if (!Boolean.TRUE.equals(other.attr("scent"))) continue;
+            double distance = world.distance(actor, other);
+            if (distance < 0 || distance > radius) continue;
+            if (distance < bestScent) {
+                bestScent = distance;
+                scent = other;
+                scentCell = world.cellOf(other).orElse(null);
+            }
+        }
+        if (scent == null || scentCell == null) return null;
+
+        Entity best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Entity other : world.descendants(space)) {
+            if (other.id() == actor.id()) continue;
+            if (!other.hasAttr("hp") || other.hasAttr("dead")) continue;
+            if (concealed(world, other)) continue;
+            if (Objects.equals(other.prototype(), actor.prototype())) continue;
+
+            Cell cell = world.cellOf(other).orElse(null);
+            if (cell == null) continue;
+
+            double distance = Math.max(Math.abs(cell.x() - scentCell.x()),
+                    Math.abs(cell.y() - scentCell.y()));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = other;
+            }
+        }
+        return best;
+    }
+
+    /** 警惕区域内的目标：锚点 11×11（距离 ≤ 5）内最近的 human / animal。 */
+    private Entity areaNearest(World world, Entity actor) {
+        Entity space = world.locationOf(actor).orElse(null);
+        Cell center = alertCenter(actor);
+        if (space == null || center == null) return null;
+
+        Entity best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Entity other : world.descendants(space)) {
+            if (other.id() == actor.id()) continue;
+            if (!other.hasAttr("hp") || other.hasAttr("dead")) continue;
+            if (concealed(world, other)) continue;
+
+            String faction = String.valueOf(other.attr("faction"));
+            if (!"human".equals(faction) && !"animal".equals(faction)) continue;
+
+            Cell cell = world.cellOf(other).orElse(null);
+            if (cell == null) continue;
+            if (Math.max(Math.abs(cell.x() - center.x()), Math.abs(cell.y() - center.y())) > 5) {
+                continue;
+            }
+
+            double distance = world.distance(actor, other);
+            if (distance >= 0 && distance < bestDistance) {
+                bestDistance = distance;
+                best = other;
+            }
+        }
+        return best;
+    }
+
+    private static Cell alertCenter(Entity actor) {
+        Object x = actor.attr("alert_x");
+        Object y = actor.attr("alert_y");
+        if (!(x instanceof Number nx) || !(y instanceof Number ny)) return null;
+        return new Cell(nx.intValue(), ny.intValue());
+    }
+
+    /** 躲在"树洞"槽里：AI 看不见，也不能隔着洞打。 */
+    private static boolean concealed(World world, Entity entity) {
+        Entity parent = world.parentOf(entity).orElse(null);
+        return parent != null
+                && Boolean.TRUE.equals(parent.attr("slot"))
+                && "树洞".equals(parent.attr("slot_name"));
     }
 }

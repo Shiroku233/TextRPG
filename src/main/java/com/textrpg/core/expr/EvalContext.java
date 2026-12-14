@@ -6,6 +6,7 @@ import com.textrpg.core.component.Intent;
 import com.textrpg.core.model.world.World;
 
 import java.util.Random;
+import java.util.function.Function;
 
 /**
  * 表达式求值时的环境：表达式"能看到什么"。
@@ -19,10 +20,11 @@ public final class EvalContext {
     private final CapabilitySet capabilities;
     private final Random random;
     private final Entity self;
+    private final Function<Entity, CapabilitySet> capabilityLookup;
 
     /** 规则求值用：没有 {@code $self}。 */
     public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random) {
-        this(world, intent, capabilities, random, null);
+        this(world, intent, capabilities, random, null, null);
     }
 
     /**
@@ -32,11 +34,26 @@ public final class EvalContext {
      * 否则要处理"谁先算"的循环。要依赖就得多轮推导，目前不做。
      */
     public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random, Entity self) {
+        this(world, intent, capabilities, random, self, null);
+    }
+
+    /**
+     * @param capabilityLookup 给 {@code nearbyCap} 用：按实体现推能力。
+     *                         为 null 时 {@code nearbyCap} 一律返回 false。
+     */
+    public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random,
+                       Entity self, Function<Entity, CapabilitySet> capabilityLookup) {
         this.world = world;
         this.intent = intent;
         this.capabilities = capabilities;
         this.random = random;
         this.self = self;
+        this.capabilityLookup = capabilityLookup;
+    }
+
+    /** 现推一个实体的能力；没有推导器时返回 null。 */
+    public CapabilitySet capabilitiesOf(Entity entity) {
+        return (capabilityLookup == null || entity == null) ? null : capabilityLookup.apply(entity);
     }
 
     /**

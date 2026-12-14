@@ -10,6 +10,13 @@ const previewBody = document.getElementById('preview-body');
 const toasts = document.getElementById('toasts');
 const historyEl = document.getElementById('history');
 const historyList = document.getElementById('history-list');
+const bagEl = document.getElementById('bag');
+const bagWindow = document.getElementById('bag-window');
+const bagTitle = document.getElementById('bag-title');
+const playerNameEl = document.getElementById('player-name');
+const hpFill = document.getElementById('hp-fill');
+const hpText = document.getElementById('hp-text');
+const playerStatuses = document.getElementById('player-statuses');
 
 /** 全部事件（玩家相关 + 次要），供"事件历史"抽屉使用。 */
 const historyLines = [];
@@ -27,6 +34,8 @@ function el(tag, cls, text) {
 
 /** 按输出开头的标记决定颜色，标记由后端生成。 */
 function classify(line) {
+    // 玩家掉血：不管有没有 NPC 前缀，都标红
+    if (/生命\s*-/.test(line) && (!playerName || line.includes(playerName))) return 'damage';
     if (line.startsWith('[变化]')) return 'change';
     if (line.startsWith('[叙述]')) return 'narrate';
     if (line.startsWith('[提示]')) return 'hint';
@@ -139,6 +148,8 @@ function render() {
     renderGrid(width, height, actor, sight, viewRange);
     renderInventory();
     renderCommands();
+    renderPlayer();
+    if (!bagEl.classList.contains('hidden')) renderBagWindow();
 }
 
 function timeText(seconds) {
@@ -313,6 +324,55 @@ function renderInventory() {
     }
 }
 
+function renderBagWindow() {
+    if (!view) return;
+
+    bagWindow.innerHTML = '';
+    const bag = view.bag || [];
+    const name = view.bagName || '背包';
+    bagTitle.textContent = name + ' · ' + bag.length + ' 件';
+
+    if (bag.length === 0) {
+        bagWindow.appendChild(el('span', 'empty', '背包是空的'));
+        return;
+    }
+    for (const item of bag) {
+        bagWindow.appendChild(entityRow(item, [
+            miniButton('查看', 'look ' + item.name),
+            miniButton('拿在手上', 'hold ' + item.name)
+        ]));
+    }
+}
+
+function renderPlayer() {
+    if (!view || !view.player) return;
+    const p = view.player;
+
+    playerNameEl.textContent = p.name || '玩家';
+
+    const hp = Number(p.hp ?? 0);
+    const max = Number(p.hpMax ?? hp);
+    hpText.textContent = max > 0 ? fmtNumber(hp) + ' / ' + fmtNumber(max) : fmtNumber(hp);
+
+    const ratio = max > 0 ? hp / max : 0;
+    hpFill.style.width = Math.max(0, Math.min(100, ratio * 100)) + '%';
+    hpFill.style.background = ratio <= 0.3 ? '#e07a7a' : '#7fd18b';
+
+    playerStatuses.innerHTML = '';
+    for (const st of p.statuses || []) {
+        const presence = st.remaining < 0;
+        const text = presence ? st.label : st.label + ' ' + st.remaining + 's';
+        playerStatuses.appendChild(
+            el('span', 'status-chip' + (presence ? ' presence' : ''), text));
+    }
+}
+
+function fmtNumber(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return String(value);
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
 function renderCommands() {
     if (!view) return;
 
@@ -393,6 +453,21 @@ document.getElementById('history-btn').addEventListener('click', () => {
 });
 
 document.getElementById('history-close').addEventListener('click', () => {
+    historyEl.classList.add('hidden');
+});
+
+document.getElementById('bag-open').addEventListener('click', () => {
+    bagEl.classList.remove('hidden');
+    renderBagWindow();
+});
+
+document.getElementById('bag-close').addEventListener('click', () => {
+    bagEl.classList.add('hidden');
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    bagEl.classList.add('hidden');
     historyEl.classList.add('hidden');
 });
 

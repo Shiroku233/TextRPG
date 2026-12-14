@@ -112,7 +112,9 @@ public final class Viewport {
         if (player != null) {
             Entity bagEntity = null;
             for (Entity e : world.contents(player)) {
-                if (Boolean.TRUE.equals(e.attr("container"))) {
+                // 背包 = 穿在身上的（slot: worn）；拿在手里的木箱也是容器，
+                // 但它属于"手上"，不能把箱子里的东西当成背包。
+                if ("worn".equals(e.attr("slot"))) {
                     bagEntity = e;
                 } else {
                     hand.add(summary(world, statuses, symbols, e));
@@ -123,6 +125,7 @@ public final class Viewport {
                     bag.add(summary(world, statuses, symbols, e));
                 }
             }
+            out.put("bagName", bagEntity == null ? null : bagEntity.name());
         }
         out.put("hand", hand);
         out.put("bag", bag);
@@ -133,6 +136,39 @@ public final class Viewport {
                         "label", action.label(),
                         "key", action.key()))
                 .toList());
+
+        out.put("player", playerInfo(world, statuses, player));
+        return out;
+    }
+
+    /** 左下角玩家面板：名字、生命、限时状态。 */
+    private static Map<String, Object> playerInfo(World world, StatusCatalog statuses, Entity player) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (player == null) return out;
+
+        out.put("name", player.name());
+        out.put("hp", player.attr("hp", 0.0));
+        if (player.hasAttr("hp_max")) {
+            out.put("hpMax", player.attr("hp_max", 0.0));
+        }
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (String key : player.attrs().keySet()) {
+            if (!statuses.isKnown(key)) continue;
+            if (!Boolean.TRUE.equals(player.attr(key))) continue;
+
+            Map<String, Object> status = new LinkedHashMap<>();
+            status.put("key", key);
+            status.put("label", statuses.label(key));
+            if (statuses.presence(key)) {
+                status.put("remaining", -1);                 // 在场状态：没有倒计时
+            } else {
+                double until = player.attr(key + "_until", 0.0);
+                status.put("remaining", Math.max(0L, (long) until - world.now()));
+            }
+            list.add(status);
+        }
+        out.put("statuses", list);
         return out;
     }
 

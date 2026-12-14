@@ -1,0 +1,10 @@
+# 苹果放在箱子里：允许 in 引用文件里靠后的实体（两趟放置）
+- prototype: item/apple
+  name: 苹果
+  in: 箱子
+
+- prototype: item/chest
+  name: 箱子
+  at: 房间
+  x: 2
+  y: 2

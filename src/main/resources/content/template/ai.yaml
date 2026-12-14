@@ -73,3 +73,59 @@
     - when: "true"
       action: wander
       target: none
+
+# 狼：闻到气味 → 锁定猎物 300 秒 → 失去兴趣 → 远离 → 恢复
+# hunting 中使用 prey（按 prey_id 锁定），普通状态才用 smell_prey。
+# 狼的三态：普通 → 狩猎 → 警惕 → 普通
+# 警惕时只在锚点 11×11 内活动，记得原来的猎物。
+- prototype: wolf
+  goals:
+    # 警惕中：记得的猎物回到 11×11 内且可见 → 重新狩猎
+    - when: "hasAttr($actor, 'alert') and $target != null
+             and distanceToCell($target,
+                 attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) <= 5"
+      action: rehunt
+      target: prey
+
+    # 警惕中：区域内 human/animal 贴身 → 打
+    - when: "hasAttr($actor, 'alert') and $target != null
+             and distance($actor, $target) >= 0
+             and distance($actor, $target) <= 1"
+      action: attack
+      target: area_nearest
+
+    # 警惕中：区域内目标 → 追（步长夹在区域里）
+    - when: "hasAttr($actor, 'alert') and $target != null"
+      action: chase
+      target: area_nearest
+
+    # 警惕中：没目标 → 区域内徘徊
+    - when: "hasAttr($actor, 'alert')"
+      action: prowl
+      target: none
+
+    # 狩猎中：贴身 → 打
+    - when: "hasAttr($actor, 'hunting') and $target != null
+             and distance($actor, $target) >= 0
+             and distance($actor, $target) <= 1"
+      action: attack
+      target: prey
+
+    # 狩猎中：追
+    - when: "hasAttr($actor, 'hunting') and $target != null"
+      action: chase
+      target: prey
+
+    # 狩猎中但目标没了（死亡/躲藏/被销毁）→ 转警惕
+    - when: "hasAttr($actor, 'hunting')"
+      action: alert
+      target: none
+
+    # 普通：被气味吸引的物种才闻气味
+    - when: "attr($actor, 'scent_attracted', false) == true and $target != null"
+      action: hunt
+      target: smell_prey
+
+    - when: "true"
+      action: wander
+      target: none

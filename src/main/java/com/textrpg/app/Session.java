@@ -27,6 +27,7 @@ import com.textrpg.core.engine.RuleEngine;
 import com.textrpg.core.model.rule.RuleLoader;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +53,9 @@ public final class Session {
     private static final String TAG_HINT = "[提示]";
     private static final String TAG_EVENT = "[事件]";
     private static final String TAG_TIME = "[时间]";
+
+    /** 气味实体在"有源"时每次推进都续到这个时长；源没了就让它自然到期。 */
+    private static final int SCENT_SECONDS = 100;
 
     /** 八方向：dx, dy。格子原点在左上，y 向下。 */
     private static final Map<String, int[]> DIRECTIONS = Map.of(
@@ -79,6 +83,11 @@ public final class Session {
     private Entity player;
     private RuleEngine engine;
     private Applicator applicator;
+
+    /** 玩家"正在路上"的移动：到 arriveAt 才真正落位。 */
+    private PendingMove pendingMove;
+
+    private record PendingMove(long arriveAt, Intent intent) {}
 
     /**
      * @param aiEnabled 是否让 NPC 按行动队列行动。
@@ -109,6 +118,7 @@ public final class Session {
 
     /** 重建世界与引擎。界面上的"重置"按钮调这个。 */
     public void reset() {
+        pendingMove = null;
         World freshWorld = new World();
         // 顺序：地形（连带地区）→ 实体。地形是底子，实体放上去时就能落进正确的槽。
         TerrainLoader.load(freshWorld, TERRAIN_RESOURCE, prototypes);
@@ -200,6 +210,9 @@ public final class Session {
         if ("look".equals(def.key())) {
             return withTime(new ArrayList<>(look(parts)), def);
         }
+        if ("inspect".equals(def.key())) {
+            return withTime(new ArrayList<>(inspect(parts, Integer.MAX_VALUE)), def);
+        }
         if ("rename".equals(def.key())) {
             return withTime(new ArrayList<>(rename(parts, def)), def);
         }
@@ -211,13 +224,24 @@ public final class Session {
         }
         boolean hasItem = def.itemMode() != ItemMode.NONE && parts.length == expected;
 
-        // 移动的方向不是实体，走 Intent.args；规则读 arg('dx') / arg('dy')
+        // 移动改为"预约"：现在只登记目的地与到达时刻，途中 AI 仍按旧位置判断。
         if ("move".equals(def.key())) {
             int[] direction = DIRECTIONS.get(parts[1]);
             if (direction == null) {
                 return hint("方向只能是 北 / 南 / 东 / 西 / 东北 / 西北 / 东南 / 西南");
             }
-            return withTime(move(direction), def);
+
+            long cost = Math.max(1, Math.round(player.attr("speed", 5.0)));
+            Intent move = new Intent(player, null, "move", null, Map.of(
+                    "dx", (double) direction[0],
+                    "dy", (double) direction[1]));
+            pendingMove = new PendingMove(world.now() + cost, move);
+
+            List<String> lines = new ArrayList<>(advanceTime((int) cost));
+            if (pendingMove != null) {
+                lines.addAll(finishPendingMove());
+            }
+            return lines;
         }
 
         int index = 1;
@@ -270,6 +294,58 @@ public final class Session {
     }
 
     /**
+     * 气味实体的生命周期：
+     * <ul>
+     *   <li>带 smell 的东西直接在地上 → 该格生成一个 scent（同格去重）；</li>
+     *   <li>源还在 → 每次时间推进都续到 100 秒；</li>
+     *   <li>源没了 → 不再续，让 scent 自然到期（到期由状态系统销毁）。</li>
+     * </ul>
+     * 每一格的气味互相独立：在不同格拿起放下会留下一片气味。
+     */
+    private void syncSmells() {
+        if (world == null || applicator == null) return;
+
+        Map<Long, Entity> scents = new HashMap<>();
+        for (Entity e : world.getAllEntity()) {
+            if (!"scent".equals(e.prototype())) continue;
+            Entity space = world.locationOf(e).orElse(null);
+            Cell cell = world.cellOf(e).orElse(null);
+            if (space == null || cell == null) continue;
+            scents.put(scentKey(space.id(), cell), e);
+        }
+
+        for (Entity source : world.getAllEntity()) {
+            if (!source.hasAttr("smell")) continue;
+            if (!world.isOnGround(source)) continue;
+
+            Entity space = world.locationOf(source).orElse(null);
+            Cell cell = world.cellOf(source).orElse(null);
+            if (space == null || cell == null) continue;
+
+            long key = scentKey(space.id(), cell);
+            Entity scent = scents.get(key);
+
+            if (scent == null) {
+                applicator.apply(List.of(new Change.CreateEntity(
+                        "scent", "气味", null, space, cell, Map.of())));
+                scent = world.contents(space).stream()
+                        .filter(e -> "scent".equals(e.prototype()))
+                        .filter(e -> cell.equals(world.cellOf(e).orElse(null)))
+                        .findFirst().orElse(null);
+                if (scent == null) continue;
+                scents.put(key, scent);
+            }
+
+            applicator.apply(List.of(new Change.StatusAdd(scent, "scent", SCENT_SECONDS)));
+        }
+    }
+
+    /** (空间, 格) → 键；空间与坐标各占一段，避免碰撞。 */
+    private static long scentKey(int spaceId, Cell cell) {
+        return ((long) spaceId << 40) ^ ((long) cell.x() << 20) ^ cell.y();
+    }
+
+    /**
      * 推进时间，把刚到期的东西收拾掉；期间按行动队列让 NPC 行动。
      * <p>
      * 顺序：先走到"下一个 NPC 该行动的時刻"→ 让它行动 → 继续。
@@ -284,24 +360,61 @@ public final class Session {
         long deadline = world.now() + seconds;
         List<String> lines = new ArrayList<>();
 
-        while (director != null) {
-            Optional<AiDirector.Due> due = director.due(world, deadline);
-            if (due.isEmpty()) break;
+        while (true) {
+            Optional<AiDirector.Due> due = (director == null)
+                    ? Optional.empty()
+                    : director.due(world, deadline);
 
-            AiDirector.Due next = due.get();
-            if (next.at() > world.now()) {
-                lines.addAll(advanceTo(next.at()));
+            long nextAi = due.map(AiDirector.Due::at).orElse(Long.MAX_VALUE);
+            long nextMove = (pendingMove == null) ? Long.MAX_VALUE : pendingMove.arriveAt();
+            long next = Math.min(nextAi, nextMove);
+
+            if (next > deadline) {
+                lines.addAll(advanceTo(deadline));
+                break;
+            }
+            if (next > world.now()) {
+                lines.addAll(advanceTo(next));
             }
 
-            // NPC 的"条件不满足"不该刷屏，所以 reportFailure 传 false
-            director.decide(world, next.actor())
-                    .ifPresent(intent -> lines.addAll(
-                            runIntent(intent, false, next.actor().name() + ":")));
-            director.reschedule(next.actor(), world.now());
+            // 到达优先：同一时刻既到达又有 AI 行动时，玩家先落位
+            if (pendingMove != null && pendingMove.arriveAt() <= world.now()) {
+                lines.addAll(finishPendingMove());
+                continue;
+            }
+
+            if (due.isPresent() && due.get().at() <= world.now()) {
+                AiDirector.Due action = due.get();
+                director.decide(world, action.actor())
+                        .ifPresent(intent -> lines.addAll(
+                                runIntent(intent, false, action.actor().name() + ":")));
+                director.reschedule(action.actor(), world.now());
+                continue;
+            }
+
+            if (next == Long.MAX_VALUE) {
+                lines.addAll(advanceTo(deadline));
+                break;
+            }
         }
 
-        lines.addAll(advanceTo(deadline));
+        // 动作完成后才结算气味：cook 的 30 秒里还没有"烤好的鱼"，
+        // 所以狼不能在烹饪途中就闻到。
+        syncSmells();
         return lines;
+    }
+
+    /** 到点了：执行预留的移动；死了或已被移出世界就放弃。 */
+    private List<String> finishPendingMove() {
+        PendingMove pending = pendingMove;
+        pendingMove = null;
+        if (pending == null) return List.of();
+
+        Entity actor = pending.intent().actor();
+        if (actor == null || world.findById(actor.id()).isEmpty() || actor.hasAttr("dead")) {
+            return List.of();
+        }
+        return runIntent(pending.intent(), true);
     }
 
     /**
@@ -344,6 +457,13 @@ public final class Session {
             } else {
                 applicator.apply(List.of(
                         new Change.StatusRemove(entity, expired.status())));
+
+                // 到期不只是"删标记"：内容可以挂一个动作来收拾残局
+                String expireAction = statuses.expireAction(expired.status());
+                if (expireAction != null) {
+                    lines.addAll(runIntent(
+                            new Intent(entity, null, expireAction, entity), false));
+                }
             }
             lines.add(TAG_TIME + " " + name + " " + statuses.expiredText(expired.status()));
         }
@@ -489,6 +609,17 @@ public final class Session {
             applicator.apply(List.of(new Change.SetAttr(entity, "hp", 0.0)));
             applicator.apply(List.of(new Change.SetAttr(entity, "dead", true)));
 
+            // 谁锁定了它，谁就立刻失去目标；否则复活后狼还在追同一个人
+            clearHunters(entity);
+
+            // 死者自己的狩猎状态也要收掉：尸体不该还挂着"狩猎"
+            applicator.apply(List.of(
+                    new Change.StatusRemove(entity, "hunting"),
+                    new Change.StatusRemove(entity, "alert"),
+                    new Change.RemoveAttr(entity, "prey_id"),
+                    new Change.RemoveAttr(entity, "alert_x"),
+                    new Change.RemoveAttr(entity, "alert_y")));
+
             if (entity.id() == player.id()) {
                 lines.add(TAG_EVENT + " 你倒下了");
                 lines.addAll(respawn());
@@ -504,6 +635,35 @@ public final class Session {
         return lines;
     }
 
+    /** 实体死亡时，所有锁定它的猎手立即处理：狼转警惕，其他猎手清空。 */
+    private void clearHunters(Entity dead) {
+        for (Entity hunter : new ArrayList<>(world.getAllEntity())) {
+            if (hunter.id() == dead.id()) continue;
+
+            Object raw = hunter.attr("prey_id");
+            if (!(raw instanceof Number n) || n.intValue() != dead.id()) continue;
+
+            boolean wolf = Boolean.TRUE.equals(hunter.attr("scent_attracted"))
+                    && hunter.hasAttr("hunting");
+            Cell cell = world.cellOf(hunter).orElse(null);
+
+            if (wolf && cell != null) {
+                // 猎物没了：先记住它，在附近警惕地找 300 秒
+                applicator.apply(List.of(
+                        new Change.StatusRemove(hunter, "hunting"),
+                        new Change.StatusAdd(hunter, "alert", 300),
+                        new Change.SetAttr(hunter, "scent_attracted", false),
+                        new Change.SetAttr(hunter, "alert_x", (double) cell.x()),
+                        new Change.SetAttr(hunter, "alert_y", (double) cell.y())));
+            } else {
+                applicator.apply(List.of(
+                        new Change.StatusRemove(hunter, "hunting"),
+                        new Change.StatusRemove(hunter, "alert"),
+                        new Change.RemoveAttr(hunter, "prey_id")));
+            }
+        }
+    }
+
     /**
      * 玩家在重生点复活。
      * <p>
@@ -511,6 +671,7 @@ public final class Session {
      * 掉落的物品、丢失的记忆这些都等身份系统再说。
      */
     private List<String> respawn() {
+        pendingMove = null;
         applicator.apply(List.of(new Change.RemoveAttr(player, "dead")));
         applicator.apply(List.of(new Change.SetAttr(
                 player, "hp", player.attr("max_hp", 20.0))));
@@ -593,28 +754,35 @@ public final class Session {
     }
 
     /** 组成带 dx/dy 的 Intent。 */
-    private List<String> move(int[] direction) {
-        Map<String, Object> args = Map.of(
-                "dx", (double) direction[0],
-                "dy", (double) direction[1]);
-        return runIntent(new Intent(player, null, "move", null, args), true);
-    }
-
     // ---------------- 感知 ----------------
 
     private List<String> look(String[] parts) {
         if (parts.length == 1) {
             return lookAround();
         }
+        return inspect(parts, player.attr("view_range", 6.0).intValue());
+    }
+
+    /**
+     * look 与 inspect 的唯一区别是距离：look 受视距限制，inspect 不限。
+     * inspect 是开发者调试动作，正常游玩以后会禁用（现在先开放）。
+     */
+    private List<String> inspect(String[] parts, int maxDistance) {
         if (parts.length != 2) {
-            return hint("用法: look [目标]");
+            return hint("用法: look [目标] / inspect <目标>");
         }
 
         Lookup lookup = resolve(parts[1], "目标");
         if (lookup.error() != null) {
             return List.of(lookup.error());
         }
-        return describe(lookup.entity());
+
+        Entity target = lookup.entity();
+        double distance = world.distance(player, target);
+        if (maxDistance != Integer.MAX_VALUE && distance >= 0 && distance > maxDistance) {
+            return hint("太远了（视距 " + maxDistance + "）");
+        }
+        return describe(target);
     }
 
     private List<String> lookAround() {
@@ -680,6 +848,17 @@ public final class Session {
     private List<String> describe(Entity entity) {
         List<String> lines = new ArrayList<>();
         lines.add(entity.name() + "（" + entity.prototype() + "）");
+
+        // 狩猎锁定：让玩家能看出这只狼在追谁
+        Object preyId = entity.attr("prey_id");
+        if (preyId instanceof Number n) {
+            Entity prey = world.findById(n.intValue()).orElse(null);
+            if (prey != null) {
+                double distance = world.distance(entity, prey);
+                lines.add("  狩猎目标: " + prey.name()
+                        + (distance >= 0 ? "（距离 " + (int) distance + "）" : ""));
+            }
+        }
 
         // 按属性名排序，输出稳定，方便测试和肉眼比对
         List<String> keys = new ArrayList<>(entity.attrs().keySet());

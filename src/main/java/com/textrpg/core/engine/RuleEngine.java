@@ -62,7 +62,8 @@ public class RuleEngine {
         CapabilitySet caps = capabilityDeriver.derive(world, intent);
 
         // 2. 条件求值
-        EvalContext ctx = new EvalContext(world, intent, caps, random);
+        EvalContext ctx = new EvalContext(world, intent, caps, random, null,
+                entity -> capabilityDeriver.derive(world, entity));
         List<Rule> passed = inspector.inspect(ctx, candidates);
         if (passed.isEmpty()) {
             return HandleResult.noCondition();
@@ -75,6 +76,8 @@ public class RuleEngine {
                 EffectOp effect = expander.expand(spec, ctx);
                 changes.add(resolver.resolve(rule, effect));
             }
+            // 互斥分支：命中即停，后续规则不再参与（概率表不能各掷一次）
+            if (rule.exclusive()) break;
         }
 
         return HandleResult.ok(changes);

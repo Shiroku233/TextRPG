@@ -42,3 +42,5 @@ files:
   - place.yaml
   - time.yaml
   - move.yaml
+  - forest.yaml
+  - wolf.yaml

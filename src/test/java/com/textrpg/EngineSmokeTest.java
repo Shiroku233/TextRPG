@@ -20,6 +20,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EngineSmokeTest {
 
+    @Test
+    void numericNoiseIsRoundedForDisplay() {
+        assertEquals("2.4",
+                com.textrpg.core.engine.ChangeRenderer.format(2.4000000000000004));
+        assertEquals("-0.4",
+                com.textrpg.core.engine.ChangeRenderer.format(-0.40000000000000036));
+        assertEquals("4",
+                com.textrpg.core.engine.ChangeRenderer.format(4.0));
+        assertEquals("0.08",
+                com.textrpg.core.engine.ChangeRenderer.format(0.08));
+    }
+
     private static World worldWithFighterAndGoblin() {
         World world = TestWorld.room();
 

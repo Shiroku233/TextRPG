@@ -24,12 +24,14 @@ public class Applicator {
     {
         for (Change change : changes) {
             switch (change) {
-                case Change.SetAttr c -> world.setEntityAttr(c.target(), c.key(), c.value());
+                case Change.SetAttr c -> world.setEntityAttr(
+                        c.target(), c.key(), clampHp(c.key(), c.value()));
                 case Change.AddAttr c -> applyAdd(c);
                 case Change.CreateEntity c -> create(c);
                 case Change.Move c -> world.move(c.target(), c.destination(), c.cell());
                 case Change.SetName c -> world.rename(c.target(), c.baseName());
                 case Change.Destroy c -> world.destroyEntity(c.target());
+                case Change.DestroyAndEject c -> world.destroyAndEject(c.target());
                 case Change.Narrate c -> {
                     // 叙述不改世界，渲染层负责输出
                 }
@@ -70,7 +72,19 @@ public class Applicator {
         Object current = c.target().attr(key);
         double base = (current == null) ? 0.0 : requireNumber(current, key, "当前值");
         double delta = requireNumber(c.value(), key, "增量");
-        world.setEntityAttr(c.target(), key, base + delta);
+        world.setEntityAttr(c.target(), key, clampHp(key, base + delta));
+    }
+
+    /**
+     * 生命值不允许为负。
+     * <p>
+     * 负血量没有意义（0 就是倒下），而且会把浮点误差带进 UI
+     * （{@code -0.40000000000000036}）。所有写入都经过这里，
+     * 所以规则不用各自写 {@code max(0, ...)}。
+     */
+    private static Object clampHp(String key, Object value) {
+        if (!"hp".equals(key) || !(value instanceof Number n)) return value;
+        return Math.max(0.0, n.doubleValue());
     }
 
     /**

@@ -44,16 +44,17 @@ public final class RuleLoader {
      * 这张表与 Resolver 的 switch 是重复的知识，等 op 涨到七八个时再抽成注册表；
      * 现在只有两个，重复比抽象便宜。
      */
-    private static final Map<String, List<String>> REQUIRED_PARAMS = Map.of(
-            EffectOp.MODIFY_ATTR, List.of("target", "key", "value"),
-            EffectOp.ATTR_ADD, List.of("target", "key", "value"),
-            EffectOp.ENT_CREATE, List.of("prototype", "name"),
-            EffectOp.ENT_DESTROY, List.of("target"),
-            EffectOp.MOVE, List.of("target", "to"),
-            EffectOp.NARRATE, List.of("text"),
-            EffectOp.STATUS_ADD, List.of("target", "status", "duration"),
-            EffectOp.STATUS_REMOVE, List.of("target", "status"),
-            EffectOp.SET_NAME, List.of("target", "name"));
+    private static final Map<String, List<String>> REQUIRED_PARAMS = Map.ofEntries(
+            Map.entry(EffectOp.MODIFY_ATTR, List.of("target", "key", "value")),
+            Map.entry(EffectOp.ATTR_ADD, List.of("target", "key", "value")),
+            Map.entry(EffectOp.REMOVE_ATTR, List.of("target", "key")),
+            Map.entry(EffectOp.ENT_CREATE, List.of("prototype", "name")),
+            Map.entry(EffectOp.ENT_DESTROY, List.of("target")),
+            Map.entry(EffectOp.MOVE, List.of("target", "to")),
+            Map.entry(EffectOp.NARRATE, List.of("text")),
+            Map.entry(EffectOp.STATUS_ADD, List.of("target", "status", "duration")),
+            Map.entry(EffectOp.STATUS_REMOVE, List.of("target", "status")),
+            Map.entry(EffectOp.SET_NAME, List.of("target", "name")));
 
     private RuleLoader() {}
 
@@ -171,7 +172,8 @@ public final class RuleLoader {
             throw new ContentException(resource, 0, "规则 " + raw.id() + " 没有任何 effects");
         }
 
-        return new Rule(raw.id(), raw.action(), condition, effects);
+        return new Rule(raw.id(), raw.action(), Boolean.TRUE.equals(raw.exclusive()),
+                condition, effects);
     }
 
     private static Rule.EffectSpec toEffect(String resource, String ruleId, int index, Map<String, Object> raw) {
@@ -240,6 +242,12 @@ public final class RuleLoader {
     /** YAML 里一条规则的原始形状，仅用于反序列化。 */
     record RawRule(String id,
                    String action,
+                   Boolean exclusive,
                    @JsonProperty("when") String condition,
-                   List<Map<String, Object>> effects) {}
+                   List<Map<String, Object>> effects) {
+
+        RawRule {
+            if (exclusive == null) exclusive = false;
+        }
+    }
 }

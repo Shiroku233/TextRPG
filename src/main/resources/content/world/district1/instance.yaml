@@ -155,3 +155,43 @@
   at: 空地
   x: 1
   y: 16
+
+# 溪边的鱼竿：捡起来就能钓鱼
+- prototype: item/rod
+  name: 鱼竿
+  at: 空地
+  x: 13
+  y: 10
+
+# 生火材料：木棍在脚边，木头在不远处
+- prototype: item/wood
+  name: 木头
+  at: 空地
+  x: 4
+  y: 7
+
+# 斧头：砍树工具（斧力 1.5）
+- prototype: item/axe
+  name: 斧头
+  at: 空地
+  x: 5
+  y: 7
+
+# 狼群：溪边林子的三只狼（闻到气味会追过来）
+- prototype: wolf
+  name: 狼
+  at: 空地
+  x: 18
+  y: 10
+
+- prototype: wolf
+  name: 狼
+  at: 空地
+  x: 19
+  y: 10
+
+- prototype: wolf
+  name: 狼
+  at: 空地
+  x: 20
+  y: 10

@@ -9,8 +9,11 @@ import java.util.Map;
  * 一条法则：动作 + 条件 + 效果模板。
  * <p>
  * lambda 已经不存在了：条件与效果都以数据形式存在，规则可以完全从 YAML 加载。
+ * <p>
+ * {@code exclusive} 为真时，这条命中后同动作的后续规则不再执行 ——
+ * 用来写"掷一次骰子决定走哪个分支"（成功/失败必须互斥，不能各掷一次）。
  */
-public record Rule(String id, String action, Expr condition, List<EffectSpec> effects) {
+public record Rule(String id, String action, boolean exclusive, Expr condition, List<EffectSpec> effects) {
 
     public Rule {
         effects = List.copyOf(effects);

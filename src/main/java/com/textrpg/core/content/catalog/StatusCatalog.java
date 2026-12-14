@@ -91,6 +91,12 @@ public final class StatusCatalog {
         return (def == null) ? null : def.tickAction();
     }
 
+    /** 状态到期时要跑的动作名；没有则 null。到期只删标记，想做事就挂在这里。 */
+    public String expireAction(String key) {
+        RawStatus def = byKey.get(key);
+        return (def == null) ? null : def.expireAction();
+    }
+
     /** 是不是"在场状态"：进入即加、离开即删，不参与时间。 */
     public boolean presence(String key) {
         RawStatus def = byKey.get(key);
@@ -107,5 +113,5 @@ public final class StatusCatalog {
 
     /** YAML 里一条状态的原始形状。 */
     record RawStatus(String key, String label, String expiredText, String onExpire,
-                     Long every, String tickAction, Boolean presence) {}
+                     Long every, String tickAction, String expireAction, Boolean presence) {}
 }

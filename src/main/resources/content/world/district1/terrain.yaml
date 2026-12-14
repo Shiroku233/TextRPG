@@ -84,3 +84,6 @@ tiles:
     pair_space: 空地
     pair_x: 9
     pair_y: 5
+  "36,9":
+    name: 老树
+    hollow: true

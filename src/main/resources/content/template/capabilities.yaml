@@ -35,3 +35,39 @@
 # 易碎：打碎规则只认这个能力，不认具体是什么东西。
 - key: FRAGILE
   when: "attr($self, 'fragile', false) == true"
+
+# ---------------- 中间件：状态 → 能力 ----------------
+# 下面的能力都把"属性"翻译成"能做什么"，规则只问能力，不再问属性名。
+
+# 火：正在烧（burning）或有火势，都算"火焰"。
+# 火势多大由参数给出；熄灭、点燃别人这类规则只问这个能力。
+- key: FLAME
+  when: "hasAttr($self, 'burning') or hasAttr($self, 'fire_power')"
+  params:
+    power: "= attr($self, 'fire_power', 0.0)"
+
+# 活物：有生命值。燃烧伤害、溺水、攻击都该问"是不是活的"。
+- key: LIVING
+  when: "hasAttr($self, 'hp')"
+
+# 能吃：有营养值；吃多少由参数给出。
+- key: EDIBLE
+  when: "hasAttr($self, 'nutrition')"
+  params:
+    nutrition: "= attr($self, 'nutrition', 0.0)"
+
+# 生食：能烤；烤成什么由内容里的 cook_to 决定。
+- key: RAW_FOOD
+  when: "attr($self, 'raw', false) == true"
+  params:
+    cookTo: "= attr($self, 'cook_to', '')"
+
+# 能装液体：瓶子这类容器。
+- key: LIQUID_CONTAINER
+  when: "attr($self, 'holds_liquid', false) == true"
+
+# 斧：有斧力才能砍树；斧力多大由参数给出，规则按它决定耗时。
+- key: AXE
+  when: "hasAttr($self, 'axe_power')"
+  params:
+    power: "= attr($self, 'axe_power', 0.0)"

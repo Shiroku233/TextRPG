@@ -24,6 +24,46 @@ class ViewportTest {
     }
 
     @Test
+    void containerInHandIsNotMistakenForBag() {
+        Session session = new Session();
+        com.textrpg.core.model.world.World world = session.world();
+        com.textrpg.core.component.Entity space =
+                world.locationOf(session.player()).orElseThrow();
+        world.move(session.player(), space, new com.textrpg.core.component.Cell(4, 10));
+
+        session.execute("take 木箱");
+
+        Map<String, Object> view = Viewport.build(
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
+
+        java.util.List<Map<String, Object>> hand = list(view, "hand");
+        assertTrue(hand.stream().anyMatch(item -> ((String) item.get("name")).startsWith("木箱")),
+                "拿在手里的箱子要出现在手上：" + hand);
+        assertTrue(list(view, "bag").isEmpty(), "箱子不是背包，背包里不该出现它的内容物");
+    }
+
+    @Test
+    void playerPanelShowsHpAndStatuses() {
+        Session session = new Session();
+        session.player().setAttr("wet", true);
+        session.player().setAttr("wet_until", session.world().now() + 120);
+
+        Map<String, Object> view = Viewport.build(
+                session.world(), session.player(), session.commandDefs(),
+                session.statuses(), session.symbols());
+
+        Map<?, ?> player = (Map<?, ?>) view.get("player");
+        assertEquals(20.0, ((Number) player.get("hp")).doubleValue(), 1e-9);
+
+        List<Map<String, Object>> statuses = (List<Map<String, Object>>) player.get("statuses");
+        assertTrue(statuses.stream().anyMatch(s -> "潮湿".equals(s.get("label"))),
+                "状态要能显示：" + statuses);
+        assertTrue(statuses.stream().anyMatch(s -> ((Number) s.get("remaining")).longValue() > 0),
+                "限时状态要带剩余秒数");
+    }
+
+    @Test
     void viewDescribesSpaceAndGrid() {
         Session session = new Session();
         Map<String, Object> view = Viewport.build(

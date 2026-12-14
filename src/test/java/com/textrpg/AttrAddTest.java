@@ -74,12 +74,12 @@ class AttrAddTest {
     }
 
     @Test
-    void negativeValuesAreNotClamped() {
+    void negativeHpIsClampedToZero() {
         World world = worldWithGoblin();
         act(world, "neg");
 
-        assertEquals(-10.0, goblin(world).attr("hp", 0.0), 1e-9,
-                "当前没有死亡规则，所以不减到 0 为止");
+        assertEquals(0.0, goblin(world).attr("hp", 0.0), 1e-9,
+                "生命值不允许为负：0 就是倒下");
     }
 
     @Test

@@ -1,0 +1,5 @@
+# 苹果放进树的树冠槽：in + slot
+- prototype: item/apple
+  name: 苹果
+  in: 苹果树
+  slot: 树冠

@@ -110,6 +110,17 @@ public final class InstanceLoader {
         if (spec.name() == null || spec.name().isBlank()) {
             throw new ContentException(resource, 0, "第 " + (index + 1) + " 条缺少 name");
         }
+
+        boolean hasAt = spec.at() != null && !spec.at().isBlank();
+        boolean hasIn = spec.in() != null && !spec.in().isBlank();
+        if (hasAt && hasIn) {
+            throw new ContentException(resource, 0,
+                    "第 " + (index + 1) + " 条不能同时给 at 和 in（空间 or 容器，二选一）");
+        }
+        if (!hasIn && spec.slot() != null && !spec.slot().isBlank()) {
+            throw new ContentException(resource, 0,
+                    "第 " + (index + 1) + " 条给了 slot 却没有 in");
+        }
     }
 
     /**
@@ -128,7 +139,38 @@ public final class InstanceLoader {
             EntitySpec spec = specs.get(i);
             Entity entity = created.get(i);
             String at = spec.at();
+            String in = spec.in();
             boolean hasAt = at != null && !at.isBlank();
+            boolean hasIn = in != null && !in.isBlank();
+
+            // 放进容器/槽：不需要坐标
+            if (hasIn) {
+                if (spec.x() != null || spec.y() != null) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条用了 in，不能再给 x/y");
+                }
+
+                List<Entity> hits = world.findByName(in);
+                if (hits.size() != 1) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条的 in=\"" + in + "\" 应当唯一匹配一个实体，实际匹配 "
+                                    + hits.size() + " 个");
+                }
+
+                Entity container = hits.get(0);
+                if (container == entity) {
+                    throw new ContentException(resource, 0,
+                            "第 " + (i + 1) + " 条不能把自己当作容器");
+                }
+
+                String slot = spec.slot();
+                Entity target = (slot == null || slot.isBlank())
+                        ? container
+                        : world.slotOf(container, slot.trim());
+
+                world.move(entity, target);
+                continue;
+            }
 
             if (!hasAt) {
                 if (spec.x() != null || spec.y() != null) {
@@ -204,9 +246,12 @@ public final class InstanceLoader {
      *           允许引用文件里后面才定义的实体，加载器分两趟解析。
      * @param x  格坐标，仅当所在空间有网格时需要
      * @param y  同上
+     * @param in 放进哪个容器/地形的名字（与 {@code at} 互斥）；允许引用靠后的实体
+     * @param slot 容器的槽名；省略表示直接装进容器本身
      */
     record EntitySpec(String prototype, String name, String at,
-                      Integer x, Integer y, Map<String, Object> attrs) {
+                      Integer x, Integer y, String in, String slot,
+                      Map<String, Object> attrs) {
 
         EntitySpec {
             // YAML 省略 attrs 时 Jackson 传 null，这里兜底成空表。

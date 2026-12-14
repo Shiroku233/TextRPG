@@ -1,0 +1,187 @@
+# 狼：普通 → 狩猎（300s）→ 警惕（300s）→ 普通。
+#
+# 猎物死亡 / 消失（躲藏、被销毁、追不到）时进入警惕：
+#   - 记住 prey_id；
+#   - 锚点 = 狼当时的格子；
+#   - 被气味吸引 = false；
+#   - 只在锚点 11×11 内徘徊、攻击 human/animal；
+#   - 猎物重新出现在区域内 → 重新狩猎 300s。
+
+# 闻到气味：锁猎物、挂狩猎 300 秒
+- id: wolf.hunt.start
+  action: hunt
+  when: "$target != null
+         and attr($actor, 'scent_attracted', false) == true
+         and hasAttr($actor, 'hunting') == false
+         and hasAttr($actor, 'alert') == false"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: prey_id
+      value: "= id($target)"
+    - op: STATUS_ADD
+      target: "= $actor"
+      status: hunting
+      duration: 300
+    - op: NARRATE
+      text: 狼嚎了一声
+
+# 狩猎中：朝锁定的猎物走一步（BFS 绕开墙与水）
+- id: wolf.chase.hunting
+  action: chase
+  when: "hasAttr($actor, 'hunting') and $target != null and cellX($actor) >= 0"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= stepX($actor, $target)"
+      y: "= stepY($actor, $target)"
+
+# 警惕中：追区域内的目标，但下一步必须留在 11×11 里
+- id: wolf.chase.alert
+  action: chase
+  when: "hasAttr($actor, 'alert') and $target != null and cellX($actor) >= 0"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= clamp(stepX($actor, $target),
+                  max(0.0, attr($actor, 'alert_x', 0.0) - 5.0),
+                  min(gridWidth(location($actor)) - 1.0, attr($actor, 'alert_x', 0.0) + 5.0))"
+      y: "= clamp(stepY($actor, $target),
+                  max(0.0, attr($actor, 'alert_y', 0.0) - 5.0),
+                  min(gridHeight(location($actor)) - 1.0, attr($actor, 'alert_y', 0.0) + 5.0))"
+
+# 警惕中：在 11×11 内随机徘徊
+- id: wolf.prowl
+  action: prowl
+  when: "hasAttr($actor, 'alert') and cellX($actor) >= 0"
+  effects:
+    - op: MOVE
+      target: "= $actor"
+      to: "= location($actor)"
+      x: "= clamp(cellX($actor) + rollInt(-1, 1),
+                  max(0.0, attr($actor, 'alert_x', 0.0) - 5.0),
+                  min(gridWidth(location($actor)) - 1.0, attr($actor, 'alert_x', 0.0) + 5.0))"
+      y: "= clamp(cellY($actor) + rollInt(-1, 1),
+                  max(0.0, attr($actor, 'alert_y', 0.0) - 5.0),
+                  min(gridHeight(location($actor)) - 1.0, attr($actor, 'alert_y', 0.0) + 5.0))"
+
+# 猎物没了：转警惕（记住猎物，锚点 = 现在这格）
+- id: wolf.alert.start
+  action: alert
+  when: "hasAttr($actor, 'hunting') and cellX($actor) >= 0"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $actor"
+      status: hunting
+    - op: STATUS_ADD
+      target: "= $actor"
+      status: alert
+      duration: 300
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: scent_attracted
+      value: false
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: alert_x
+      value: "= cellX($actor)"
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: alert_y
+      value: "= cellY($actor)"
+    - op: NARRATE
+      text: 狼警觉起来
+
+# 追不到（被墙/水围死）：同样转警惕，而不是原地站到 300 秒
+- id: wolf.alert.unreachable
+  action: chase
+  exclusive: true
+  when: "hasAttr($actor, 'hunting') and $target != null
+         and cellX($actor) >= 0
+         and stepX($actor, $target) == cellX($actor)
+         and stepY($actor, $target) == cellY($actor)"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $actor"
+      status: hunting
+    - op: STATUS_ADD
+      target: "= $actor"
+      status: alert
+      duration: 300
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: scent_attracted
+      value: false
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: alert_x
+      value: "= cellX($actor)"
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: alert_y
+      value: "= cellY($actor)"
+    - op: NARRATE
+      text: 狼警觉起来
+
+# 记得的猎物重新出现在 11×11 内：重新狩猎 300 秒
+- id: wolf.rehunt
+  action: rehunt
+  when: "hasAttr($actor, 'alert') and $target != null"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $actor"
+      status: alert
+    - op: STATUS_ADD
+      target: "= $actor"
+      status: hunting
+      duration: 300
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: scent_attracted
+      value: true
+    - op: NARRATE
+      text: 狼重新盯上了猎物
+
+# 狩猎 300 秒到期：回普通，忘掉猎物
+- id: wolf.end.hunt
+  action: end_hunt
+  when: "$target != null"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $target"
+      status: hunting
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: prey_id
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: scent_attracted
+      value: true
+    - op: NARRATE
+      text: 狼放弃了狩猎
+
+# 警惕 300 秒到期：回普通，恢复被气味吸引
+- id: wolf.calm.down
+  action: calm_down
+  when: "$target != null"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $target"
+      status: alert
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: prey_id
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: alert_x
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: alert_y
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: scent_attracted
+      value: true
+    - op: NARRATE
+      text: 狼平静下来

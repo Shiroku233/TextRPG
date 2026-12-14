@@ -50,6 +50,14 @@ public sealed interface Change {
     record Destroy(Entity target) implements Change {}
 
     /**
+     * 移除实体，但先把里面的东西弹到它所在的格子上。
+     * <p>
+     * 用于"树倒了，树下的人、树冠的果子掉到地上"这类场景。
+     * 普通 {@link Destroy} 仍然拒绝销毁非空实体。
+     */
+    record DestroyAndEject(Entity target) implements Change {}
+
+    /**
      * 改变实体的位置（父空间 + 可选格坐标）。
      * <p>
      * {@code destination} 为 null 表示"从任何地方拿出来"。

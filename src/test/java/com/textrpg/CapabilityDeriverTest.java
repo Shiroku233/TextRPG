@@ -31,6 +31,21 @@ class CapabilityDeriverTest {
                 TemplateLoader.load().capabilities(), new Random(1));
     }
 
+    @Test
+    void fireLifeAndFoodAreDerivedCapabilities() {
+        com.textrpg.core.model.world.World world = new com.textrpg.core.model.world.World();
+        Entity wood = world.createEntity("木头", "item/wood");
+        wood.setAttr("fire_power", 3);
+        wood.setAttr("hp", 5);
+
+        CapabilitySet caps = deriver().derive(world,
+                new com.textrpg.core.component.Intent(wood, null, "look", null));
+
+        assertTrue(caps.get(wood, "FLAME").isPresent(), "有火势就有 FLAME");
+        assertEquals(3.0, param(caps, wood, "FLAME", "power"), 1e-9);
+        assertTrue(caps.get(wood, "LIVING").isPresent(), "有 hp 就是活物");
+    }
+
     private static double param(CapabilitySet caps, Entity e, String cap, String p) {
         Capability c = caps.get(e, cap).orElseThrow(() -> new AssertionError("缺少能力 " + cap));
         return ((Number) c.params().get(p)).doubleValue();

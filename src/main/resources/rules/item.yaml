@@ -18,8 +18,7 @@
 - id: item.take
   action: take
   when: "hasAttr($target, 'mass')
-         and distance($actor, $target) >= 0 
-         and distance($actor, $target) <= 1
+         and reach($actor, $target)
          and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
   effects:
     - op: MOVE
@@ -35,7 +34,7 @@
 - id: item.take.full
   action: take
   when: "hasAttr($target, 'mass')
-         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and reach($actor, $target)
          and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
   effects:
     - op: NARRATE
@@ -47,7 +46,7 @@
   when: "contains($actor, $target) 
          and hasAttr($target, 'mass')
          and containerOf($actor) != null
-         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
+         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0) 
              <= attr(containerOf($actor), 'capacity', 5.0)"
   effects:
     - op: MOVE
@@ -91,7 +90,7 @@
 - id: item.bag
   action: bag
   when: "hasAttr($target, 'mass')
-         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and reach($actor, $target)
          and containerOf($actor) != null
          and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
              <= attr(containerOf($actor), 'capacity', 5.0)"
@@ -115,7 +114,7 @@
 # 玩家不在任何地方时 location 为 null，物品会被摘下来。
 - id: item.drop
   action: drop
-  when: "hasAttr($target, 'mass')"
+  when: "hasAttr($target, 'mass') and contains($actor, $target)"
   effects:
     - op: MOVE
       target: "= $target"
@@ -196,6 +195,8 @@
   when: "hasAttr($item, 'mass') 
          and hasAttr($target, 'hp')
          and hasAttr($target, 'dead') == false
+         and inSlot($target, '树洞') == false
+         and inSlot($actor, '树洞') == false
          and hasCap($item, 'HEAVY') == false
          and distance($actor, $target) >= 0 
          and distance($actor, $target) <= 3
@@ -263,14 +264,14 @@
 # 用 contains 而不是"在手上"：从背包里直接吃是允许的（省一步）。
 - id: item.eat
   action: eat
-  when: "hasAttr($target, 'nutrition')
+  when: "hasCap($target, 'EDIBLE')
          and (contains($actor, $target) or contains(containerOf($actor), $target))"
   effects:
     - op: MODIFY_ATTR
       target: "= $actor"
       key: hp
       value: "= min(attr($actor, 'max_hp', 20.0),
-                    attr($actor, 'hp', 0.0) + attr($target, 'nutrition', 0.0))"
+                    attr($actor, 'hp', 0.0) + capParam($target, 'EDIBLE', 'nutrition'))"
     - op: ENT_DESTROY
       target: "= $target"
     - op: NARRATE

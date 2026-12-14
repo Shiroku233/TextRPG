@@ -68,6 +68,9 @@ public final class ChangeRenderer {
                 case Change.Destroy c -> lines.add(TAG_CHANGE + " "
                         + label(c.target()) + " 消失了");
 
+                case Change.DestroyAndEject c -> lines.add(TAG_CHANGE + " "
+                        + label(c.target()) + " 消失了");
+
                 case Change.RemoveAttr c -> lines.add(TAG_CHANGE + " "
                         + label(c.target()) + " " + labels.attr(c.key()) + " 移除");
             }
@@ -102,11 +105,20 @@ public final class ChangeRenderer {
         return String.valueOf(value);
     }
 
-    /** 整数不带小数点：4.0 显示成 4。 */
+    /**
+     * 整数不带小数点：4.0 显示成 4。
+     * <p>
+     * 非整数保留两位小数再抹掉尾零：浮点运算会产生
+     * {@code 2.4000000000000004} 这种噪声，显示层不该把它透给玩家。
+     */
     private static String numText(double d) {
-        if (d == Math.rint(d) && !Double.isInfinite(d)) {
-            return Long.toString((long) d);
+        if (Double.isNaN(d) || Double.isInfinite(d)) {
+            return Double.toString(d);
         }
-        return Double.toString(d);
+        double rounded = Math.round(d * 100.0) / 100.0;
+        if (rounded == Math.rint(rounded)) {
+            return Long.toString((long) rounded);
+        }
+        return java.math.BigDecimal.valueOf(rounded).stripTrailingZeros().toPlainString();
     }
 }

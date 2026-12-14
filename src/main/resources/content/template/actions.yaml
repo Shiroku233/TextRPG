@@ -35,6 +35,13 @@
   needsTarget: false     # 有目标看目标，没目标看四周
   cost: 0
 
+# 检视：和 look 完全一样，只是不限距离（开发者调试用，以后会禁用）
+- key: inspect
+  label: 检视
+  needsTarget: true
+  itemMode: NONE
+  cost: 0
+
 - key: take
   label: 拿起
   needsTarget: true
@@ -147,6 +154,84 @@
   itemMode: REQUIRED
   cost: 5
 
+# 用瓶子接水：必须拿着瓶子，身边有水。
+- key: fill
+  label: 接水
+  needsTarget: false
+  itemMode: REQUIRED
+  cost: 5
+
+# 钓鱼：必须拿着鱼竿，身边有水。成败由规则里的概率决定。
+- key: fish
+  label: 钓鱼
+  needsTarget: false
+  itemMode: REQUIRED
+  cost: 60
+
+# 砍：工具必须有斧力；耗时固定 10 秒，斧力只影响伤害
+- key: chop
+  label: 砍
+  needsTarget: true
+  itemMode: OPTIONAL
+  cost: 10
+
+# 狼的狩猎动作（AI 用，不显示在命令表）
+- key: hunt
+  label: 开始狩猎
+  needsTarget: true
+  itemMode: NONE
+  cost: 5
+  internal: true
+
+- key: chase
+  label: 追击
+  needsTarget: true
+  itemMode: NONE
+  cost: 5
+  internal: true
+
+- key: alert
+  label: 警觉
+  needsTarget: false
+  itemMode: NONE
+  cost: 0
+  internal: true
+
+- key: prowl
+  label: 徘徊
+  needsTarget: false
+  itemMode: NONE
+  cost: 5
+  internal: true
+
+- key: rehunt
+  label: 重新狩猎
+  needsTarget: true
+  itemMode: NONE
+  cost: 0
+  internal: true
+
+- key: end_hunt
+  label: 结束狩猎
+  needsTarget: false
+  itemMode: NONE
+  cost: 0
+  internal: true
+
+- key: calm_down
+  label: 平静下来
+  needsTarget: false
+  itemMode: NONE
+  cost: 0
+  internal: true
+
+# 烤：必须拿着食材，身边有足够大的火。
+- key: cook
+  label: 烤
+  needsTarget: false
+  itemMode: REQUIRED
+  cost: 30
+
 # 燃烧的周期动作：由引擎按状态调度，玩家不需要主动输入。
 - key: burn_tick
   label: 燃烧伤害
@@ -163,6 +248,13 @@
 
 - key: drown_tick
   label: 溺水伤害
+  needsTarget: false
+  cost: 0
+  internal: true
+
+# 燃烧到期：由 statuses.yaml 的 expireAction 调度，不是玩家输入。
+- key: burn_out
+  label: 烧完
   needsTarget: false
   cost: 0
   internal: true

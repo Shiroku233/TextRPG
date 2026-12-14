@@ -9,8 +9,10 @@
 # 减伤写在同一条表达式里，不拆成独立规则（见规范 §13.1）。
 - id: combat.strike.base
   action: attack
-  when: "hasAttr($target, 'hp') 
+  when: "hasCap($target, 'LIVING') 
          and hasAttr($target, 'dead') == false
+         and inSlot($target, '树洞') == false
+         and inSlot($actor, '树洞') == false
          and hasCap($actor, 'ATTACK')
          and distance($actor, $target) >= 0 
          and distance($actor, $target) <= 1"
@@ -24,8 +26,10 @@
 # 单独一条规则，所以会单独输出一行"锋利加成" —— 让玩家知道这一下为什么更疼。
 - id: combat.strike.edge
   action: attack
-  when: "hasCap($item, 'EDGE') and hasAttr($target, 'hp')
+  when: "hasCap($item, 'EDGE') and hasCap($target, 'LIVING')
          and hasAttr($target, 'dead') == false
+         and inSlot($target, '树洞') == false
+         and inSlot($actor, '树洞') == false
          and contains($actor, $item)
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1"
   effects:

@@ -80,6 +80,10 @@
     break_name: 断木棍
     break_ratio: 0.5           # 一半一半
     break_sharpness: 1.0
+    burn_power: 1              # 点着后的火势
+    burn_name: 火把            # 点着后叫什么
+    cold_name: 木棍            # 熄灭后叫什么
+    burn_mass_loss: 0.05       # 烧完少多少质量
 
 - key: item/knife
   attrs:
@@ -122,6 +126,50 @@
     container: true
     capacity: 5.0
 
+# 鱼竿：钓鱼的工具
+- key: item/rod
+  attrs:
+    mass: 0.5
+
+# 鱼：可烤；S1 先只验证"钓上来"
+- key: item/fish
+  attrs:
+    mass: 0.3
+    nutrition: 2.0
+    raw: true
+    cook_to: item/cooked_fish
+    cook_name: 烤鱼
+
+# 烤熟的鱼
+- key: item/cooked_fish
+  attrs:
+    mass: 0.25
+    nutrition: 4.0
+    smell: 1               # 放在地上会生成气味实体
+
+# 气味：由引擎维护的短命实体，可见但不可交互（没有质量）
+- key: scent
+  attrs:
+    scent: true
+    display_name: 气味
+
+# 斧头：有斧力才能砍树；斧力越大，砍得越快（见 actions/rules）
+- key: item/axe
+  attrs:
+    mass: 1.5
+    sharpness: 3
+    axe_power: 1.5
+
+# 木头：点着后变成"柴火"，火势 3 —— 够烤东西
+- key: item/wood
+  attrs:
+    mass: 1.0
+    ignition_point: 200
+    burn_power: 3
+    burn_name: 柴火
+    cold_name: 木头
+    burn_mass_loss: 0.2
+
 # ---------------- 地形（一格一个实体） ----------------
 # 普通地面不建实体；下面这些才有语义。
 
@@ -144,6 +192,15 @@
     enter_status: under_tree
     slots: 树冠,树下
     item_slot: 树冠
+    chop_hp: 10            # 结构耐久：只有砍树会扣它，不进入死亡系统
+
+# 砍倒后留下的树桩：能走，没有槽
+- key: terrain/stump
+  attrs:
+    terrain: true
+    display_name: 树桩
+    symbol: "·"
+    passable: true
 
 - key: terrain/water
   attrs:
@@ -226,10 +283,23 @@
   attrs:
     hp: 8
     defense: 1
-    speed: 7
+    speed: 3
     sight_range: 5
     faction: animal
     avoid_danger: true
+
+# 狼：闻到 10 格内的气味就锁定猎物，狩猎 300 秒
+- key: wolf
+  attrs:
+    hp: 8
+    defense: 1
+    strength: 3
+    speed: 4
+    sight_range: 5
+    smell_radius: 10
+    faction: monster
+    avoid_danger: true
+    scent_attracted: true    # true = 会被气味吸引（警惕期间置 false）
 
 # ---------------- 容器与食物 ----------------
 
@@ -257,6 +327,7 @@
   attrs:
     mass: 0.4
     fragile: true
+    holds_liquid: true
 
 # 打碎后生成的碎片：默认小而锋利（规则里还会按瓶子质量覆盖一次）
 - key: item/shard

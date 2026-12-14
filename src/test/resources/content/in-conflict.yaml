@@ -1,0 +1,5 @@
+# at 与 in 互斥
+- prototype: item/apple
+  name: 苹果
+  at: 房间
+  in: 箱子

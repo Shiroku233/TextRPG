@@ -32,6 +32,12 @@ public final class AiCatalog {
     public enum TargetMode {
         /** 视野内最近的敌对实体；没有则为 null。 */
         NEAREST,
+        /** 10 格内最近的气味实体 → 离气味最近的生物（排除同类）。 */
+        SMELL_PREY,
+        /** 狩猎锁定的猎物（按 prey_id 属性查）；没有则为 null。 */
+        PREY,
+        /** 警惕区域（alert_x/alert_y 的 11×11）内的 human / animal。 */
+        AREA_NEAREST,
         /** 不指定目标。 */
         NONE
     }
@@ -116,7 +122,8 @@ public final class AiCatalog {
                 mode = TargetMode.valueOf(raw.target().trim().toUpperCase());
             } catch (IllegalArgumentException ex) {
                 throw new ContentException(resource, 0,
-                        where + " 的 target 只能是 nearest 或 none，实际是 " + raw.target());
+                        where + " 的 target 只能是 nearest / smell_prey / prey / area_nearest / none，实际是 "
+                                + raw.target());
             }
         }
 

@@ -19,6 +19,7 @@
   expiredText: 熄灭了
   every: 60
   tickAction: burn_tick
+  expireAction: burn_out     # 烧完要改名、去火势、扣质量
 
 # 尸体：死亡时挂上，3600 秒后整个实体消失。
 - key: corpse
@@ -38,6 +39,24 @@
 - key: under_tree
   label: 在树下
   presence: true
+
+# 气味：由引擎生成，100 秒后整个实体消失
+- key: scent
+  label: 气味
+  expiredText: 气味散了
+  onExpire: destroy
+
+# 狼的狩猎：300 秒后失去兴趣
+- key: hunting
+  label: 狩猎
+  expiredText: 放弃了
+  expireAction: end_hunt
+
+# 警惕：猎物丢了，在附近 11×11 内找 300 秒
+- key: alert
+  label: 警惕
+  expiredText: 平静下来
+  expireAction: calm_down
 
 # 潮湿：待在水里会逐渐升级成溺水
 - key: wet

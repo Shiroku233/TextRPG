@@ -19,6 +19,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SessionTest {
 
     @Test
+    void cannotDropWhatYouAreNotHolding() {
+        Session session = new Session();
+        Entity knife = session.world().findByName("匕首").get(0);
+        com.textrpg.core.component.Cell before =
+                session.world().cellOf(knife).orElseThrow();
+
+        session.execute("drop 匕首");
+
+        assertEquals(before, session.world().cellOf(knife).orElseThrow(),
+                "没拿在手上的东西不该被 drop 拉到脚下");
+    }
+
+    @Test
+    void canTakeItemsOutOfAHeldChest() {
+        Session session = new Session();
+        com.textrpg.core.model.world.World world = session.world();
+        com.textrpg.core.component.Entity space =
+                world.locationOf(session.player()).orElseThrow();
+        world.move(session.player(), space, new com.textrpg.core.component.Cell(4, 10));
+
+        session.execute("take 木箱");
+
+        Entity apple = world.findByPrototype("item/apple").get(0);
+        List<String> lines = session.execute("take " + apple.name());
+
+        assertEquals(session.player(), world.parentOf(apple).orElse(null),
+                "抱着箱子也要能拿出里面的苹果：" + lines);
+    }
+
+    @Test
     void attackShowsDeltaAndResult() {
         List<String> lines = new Session().execute("attack 哥布林");
 
@@ -142,7 +172,7 @@ class SessionTest {
     void burningGetsADeadline() {
         Session session = new Session();
         session.execute("ignite 木棍");
-        Entity stick = session.world().findByName("木棍").get(0);
+        Entity stick = session.world().findByName("火把").get(0);
 
         assertEquals(Boolean.TRUE, stick.attr("burning"));
         // 时间戳在本条命令开始时取，所以是 0 + 600
@@ -154,7 +184,7 @@ class SessionTest {
     void burningExpiresAfterWaiting() {
         Session session = new Session();
         session.execute("ignite 木棍");
-        Entity stick = session.world().findByName("木棍").get(0);
+        Entity stick = session.world().findByName("火把").get(0);
 
         List<String> last = List.of();
         for (int i = 0; i < 10; i++) {
@@ -170,9 +200,9 @@ class SessionTest {
     void extinguishRemovesItImmediately() {
         Session session = new Session();
         session.execute("ignite 木棍");
-        Entity stick = session.world().findByName("木棍").get(0);
+        Entity stick = session.world().findByName("火把").get(0);
 
-        session.execute("extinguish 木棍");
+        session.execute("extinguish 火把");
 
         assertNull(stick.attr("burning"));
         assertNull(stick.attr("burning_until"));
@@ -183,7 +213,7 @@ class SessionTest {
         Session session = new Session();
         session.execute("ignite 木棍");
 
-        List<String> lines = session.execute("look 木棍");
+        List<String> lines = session.execute("look 火把");
 
         assertTrue(lines.stream().anyMatch(l -> l.contains("状态: 燃烧")), lines.toString());
         assertTrue(lines.stream().noneMatch(l -> l.contains("_until")), lines.toString());
@@ -345,8 +375,9 @@ class SessionTest {
 
         List<String> lines = session.execute("ignite 断木棍");
 
-        assertTrue(lines.stream().anyMatch(l -> l.contains("断木棍#") && l.contains("燃烧 = true")),
-                "断木棍应当继承原木棍的燃点，从而可以被点燃：" + lines);
+        assertTrue(lines.stream().anyMatch(l -> l.contains("燃烧 = true"))
+                        && lines.stream().anyMatch(l -> l.contains("改名为 火把#")),
+                "断木棍应当继承原木棍的燃点，从而可以被点燃并改名火把：" + lines);
     }
 
     @Test

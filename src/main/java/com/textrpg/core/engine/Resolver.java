@@ -24,6 +24,10 @@ public class Resolver {
                     (String) params.get("key"),
                     params.get("value"));
 
+            case EffectOp.REMOVE_ATTR -> new Change.RemoveAttr(
+                    (Entity) params.get("target"),
+                    (String) params.get("key"));
+
             case EffectOp.ENT_CREATE -> new Change.CreateEntity(
                     (String) params.get("prototype"),
                     (String) params.get("name"),
@@ -32,7 +36,9 @@ public class Resolver {
                     cellOf(params),
                     attrsOf(params.get("attrs")));
 
-            case EffectOp.ENT_DESTROY -> new Change.Destroy((Entity) params.get("target"));
+            case EffectOp.ENT_DESTROY -> Boolean.TRUE.equals(params.get("eject"))
+                    ? new Change.DestroyAndEject((Entity) params.get("target"))
+                    : new Change.Destroy((Entity) params.get("target"));
 
             case EffectOp.MOVE -> new Change.Move(
                     (Entity) params.get("target"),
