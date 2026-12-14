@@ -9,13 +9,19 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * look 与 inspect：逻辑完全一样，只有距离限制不同。
+ * look 与 inspect：逻辑完全一样，只有距离限制不同；inspect 需要开发者模式。
  */
 class InspectTest {
 
+    private static Session devSession() {
+        Session session = new Session(false);
+        session.execute("dev");
+        return session;
+    }
+
     @Test
     void lookIsLimitedByViewDistance() {
-        Session session = new Session(false);
+        Session session = devSession();
 
         List<String> far = session.execute("look 鹿");
         assertTrue(far.stream().anyMatch(l -> l.contains("太远")),
@@ -28,7 +34,7 @@ class InspectTest {
 
     @Test
     void lookShowsTheHuntingTarget() {
-        Session session = new Session(false);
+        Session session = devSession();
         Entity wolf = session.world().findByName("狼").get(0);
         wolf.setAttr("hunting", true);
         wolf.setAttr("prey_id", session.player().id());
@@ -42,7 +48,7 @@ class InspectTest {
 
     @Test
     void inspectNeedsATarget() {
-        Session session = new Session(false);
+        Session session = devSession();
 
         List<String> lines = session.execute("inspect");
 

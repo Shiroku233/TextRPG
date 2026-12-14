@@ -1,0 +1,19 @@
+# 开发者模式：玩家可以主动开启；inspect 依赖这个状态。
+
+- id: dev.enable
+  action: dev
+  when: "hasAttr($actor, 'dev_mode') == false"
+  effects:
+    - op: STATUS_ADD
+      target: "= $actor"
+      status: dev_mode
+      duration: 0
+    - op: NARRATE
+      text: 开发者模式已开启
+
+- id: dev.already
+  action: dev
+  when: "hasAttr($actor, 'dev_mode') == true"
+  effects:
+    - op: NARRATE
+      text: 开发者模式已经开启了

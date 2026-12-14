@@ -55,6 +55,51 @@ class SaveServiceTest {
     }
 
     @Test
+    void defaultPathIsInTheRunDirectory() {
+        String before = System.getProperty("textrpg.save");
+        try {
+            System.clearProperty("textrpg.save");
+            assertEquals(Path.of("saves", "slot1.json"), SaveService.defaultPath());
+        } finally {
+            if (before != null) System.setProperty("textrpg.save", before);
+        }
+    }
+
+    @Test
+    void defaultConstructorCreatesTheSaveDirectory() throws Exception {
+        String before = System.getProperty("textrpg.save");
+        Path target = dir.resolve("nested").resolve("slot1.json");
+        try {
+            System.setProperty("textrpg.save", target.toString());
+            new SaveService();
+            assertTrue(Files.isDirectory(target.getParent()), "第一次运行就应该创建 saves/ 目录");
+        } finally {
+            if (before == null) System.clearProperty("textrpg.save");
+            else System.setProperty("textrpg.save", before);
+        }
+    }
+
+    @Test
+    void backupForResetCopiesTheCurrentSave() throws Exception {
+        Path save = dir.resolve("slot1.json");
+        Files.writeString(save, "old-save");
+        SaveService service = new SaveService(save);
+
+        Path backup = service.backupForReset();
+
+        assertTrue(backup.getFileName().toString().endsWith("slot1.bak.json"), backup.toString());
+        assertEquals("old-save", Files.readString(backup));
+        assertEquals("old-save", Files.readString(save));
+    }
+
+    @Test
+    void backupWithoutASaveReturnsNull() {
+        SaveService service = new SaveService(dir.resolve("slot1.json"));
+
+        assertEquals(null, service.backupForReset());
+    }
+
+    @Test
     void defaultPathCanBeOverriddenForTestsOrPortableUse() {
         String before = System.getProperty("textrpg.save");
         Path override = dir.resolve("portable.json");

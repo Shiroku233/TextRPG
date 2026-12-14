@@ -414,6 +414,9 @@ public final class Session {
             return withTime(new ArrayList<>(look(parts)), def);
         }
         if ("inspect".equals(def.key())) {
+            if (!Boolean.TRUE.equals(player.attr("dev_mode"))) {
+                return hint("条件不满足");
+            }
             return withTime(new ArrayList<>(inspect(parts, Integer.MAX_VALUE)), def);
         }
         if ("rename".equals(def.key())) {
@@ -1126,7 +1129,9 @@ public final class Session {
 
         for (String key : keys) {
             if (statuses.isKnown(key) && Boolean.TRUE.equals(entity.attr(key))) {
-                lines.add("  状态: " + statuses.label(key) + "（还剩 " + remaining(entity, key) + "）");
+                String left = remaining(entity, key);
+                lines.add("  状态: " + statuses.label(key)
+                        + (left == null ? "" : "（还剩 " + left + "）"));
             }
         }
 
@@ -1143,7 +1148,7 @@ public final class Session {
 
     private String remaining(Entity entity, String status) {
         Object until = entity.attr(status + World.STATUS_UNTIL_SUFFIX);
-        if (!(until instanceof Number n)) return "时长未知";
+        if (!(until instanceof Number n)) return null;
 
         long left = Math.max(0, n.longValue() - world.now());
         long minutes = left / 60;

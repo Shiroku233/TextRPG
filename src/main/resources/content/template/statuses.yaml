@@ -58,6 +58,10 @@
   expiredText: 平静下来
   expireAction: calm_down
 
+# 开发者模式：由 dev 命令赋予；没有期限；inspect 需要它
+- key: dev_mode
+  label: 开发者模式
+
 # 潮湿：待在水里会逐渐升级成溺水
 - key: wet
   label: 潮湿

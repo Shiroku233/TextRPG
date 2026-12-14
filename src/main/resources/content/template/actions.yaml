@@ -35,10 +35,17 @@
   needsTarget: false     # 有目标看目标，没目标看四周
   cost: 0
 
-# 检视：和 look 完全一样，只是不限距离（开发者调试用，以后会禁用）
+# 检视：和 look 完全一样，只是不限距离（需要开发者模式，见 dev）
 - key: inspect
   label: 检视
   needsTarget: true
+  itemMode: NONE
+  cost: 0
+
+# 开发者模式：给玩家挂 dev_mode 状态；inspect 需要它
+- key: dev
+  label: 开发者模式
+  needsTarget: false
   itemMode: NONE
   cost: 0
 

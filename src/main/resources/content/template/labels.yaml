@@ -29,6 +29,7 @@ attrs:
   drowning: 溺水
   wet_tick: 潮湿发作
   drown_tick: 溺水伤害
+  dev_mode: 开发者模式
   nutrition: 营养
   hand_capacity: 手部容量
   bag_capacity: 背包容量

@@ -183,8 +183,8 @@ public final class Viewport {
             Map<String, Object> status = new LinkedHashMap<>();
             status.put("key", key);
             status.put("label", statuses.label(key));
-            if (statuses.presence(key)) {
-                status.put("remaining", -1);                 // 在场状态：没有倒计时
+            if (statuses.presence(key) || !player.hasAttr(key + World.STATUS_UNTIL_SUFFIX)) {
+                status.put("remaining", -1);                 // 在场/永久状态：没有倒计时
             } else {
                 double until = player.attr(key + "_until", 0.0);
                 status.put("remaining", Math.max(0L, (long) until - world.now()));
@@ -263,14 +263,15 @@ public final class Viewport {
         // 状态也是摘要的一部分：看到"燃烧（还剩 9 分）"比看到 burning=true 有用
         for (String key : entity.attrs().keySet()) {
             if (!statuses.isKnown(key) || !Boolean.TRUE.equals(entity.attr(key))) continue;
-            parts.add(statuses.label(key) + "（还剩 " + remaining(world, entity, key) + "）");
+            String left = remaining(world, entity, key);
+            parts.add(statuses.label(key) + (left.isEmpty() ? "" : "（还剩 " + left + "）"));
         }
         return String.join(" · ", parts);
     }
 
     private static String remaining(World world, Entity entity, String status) {
         Object until = entity.attr(status + World.STATUS_UNTIL_SUFFIX);
-        if (!(until instanceof Number n)) return "时长未知";
+        if (!(until instanceof Number n)) return "";
 
         long left = Math.max(0, n.longValue() - world.now());
         long minutes = left / 60;

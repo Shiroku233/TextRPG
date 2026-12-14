@@ -468,6 +468,9 @@ document.getElementById('form').addEventListener('submit', event => {
 });
 
 document.getElementById('reset').addEventListener('click', async () => {
+    if (!window.confirm('重置会开始新游戏：当前世界和里程碑清空，旧存档会备份为 .bak 后立即保存新进度。确定？')) {
+        return;
+    }
     selected = null;
     historyLines.length = 0;
     toasts.innerHTML = '';

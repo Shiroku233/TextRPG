@@ -23,15 +23,18 @@ public final class SaveService {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
 
-    /** 旧版本把存档放在"运行目录/saves/slot1.json"。 */
-    private static final Path LEGACY_PATH = Path.of("saves", "slot1.json");
+    /** 上一版把存档放到用户目录；现在默认回到运行目录，首次启动时把它接回来。 */
+    private static Path oldHomePath() {
+        return Path.of(System.getProperty("user.home"), ".textrpg", "saves", "slot1.json");
+    }
 
     private final Path path;
 
     /**
-     * 默认存档位：用户目录下的 .textrpg/saves/slot1.json。
+     * 默认存档位：运行目录下的 saves/slot1.json。
      * <p>
-     * 不能再用"当前工作目录"：双击 jar、从别的目录启动时，工作目录是不确定的。
+     * 运行目录就是进程的当前目录；随包启动时 start.bat/start.sh 会先切到 jar 所在目录。
+     * 第一次运行时由本类自动创建 saves/。
      * 可用系统属性 {@code -Dtextrpg.save=...} 覆盖（测试/便携用途）。
      */
     public static Path defaultPath() {
@@ -39,13 +42,25 @@ public final class SaveService {
         if (override != null && !override.isBlank()) {
             return Path.of(override);
         }
-        return Path.of(System.getProperty("user.home"), ".textrpg", "saves", "slot1.json");
+        return Path.of("saves", "slot1.json");
     }
 
-    /** 默认存档位；启动时顺手把旧的"运行目录/saves/slot1.json"复制过来。 */
+    /** 默认存档位；启动时创建 saves/，并把上一版放在用户目录的存档复制回来。 */
     public SaveService() {
         this(defaultPath());
-        migrateLegacy(LEGACY_PATH, path);
+        ensureParent(path);
+        if (System.getProperty("textrpg.save") == null) {
+            migrateLegacy(oldHomePath(), path);
+        }
+    }
+
+    private static void ensureParent(Path file) {
+        try {
+            Path dir = file.toAbsolutePath().getParent();
+            if (dir != null) Files.createDirectories(dir);
+        } catch (IOException ex) {
+            System.err.println("创建存档目录失败: " + ex.getMessage());
+        }
     }
 
     /**
@@ -79,6 +94,43 @@ public final class SaveService {
 
     public boolean exists() {
         return Files.isRegularFile(path);
+    }
+
+    /** 重置前的备份路径：slot1.json → slot1.bak.json。 */
+    private Path backupPath() {
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : ".json";
+        return path.resolveSibling(base + ".bak" + ext).toAbsolutePath();
+    }
+
+    /**
+     * 重置前备份当前存档；没有存档时不做事并返回 null。
+     * <p>
+     * 备份失败会抛 {@link SaveException}——调用方应当取消重置，避免丢档。
+     */
+    public Path backupForReset() {
+        if (!exists()) return null;
+
+        Path backup = backupPath();
+        try {
+            Path dir = backup.getParent();
+            if (dir != null) Files.createDirectories(dir);
+
+            Path tmp = backup.resolveSibling(backup.getFileName() + ".tmp");
+            Files.copy(path.toAbsolutePath(), tmp, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tmp, backup,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, backup, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return backup;
+        } catch (IOException ex) {
+            throw new SaveException("备份旧存档失败: " + ex.getMessage(), ex);
+        }
     }
 
     /** 保存当前会话。 */

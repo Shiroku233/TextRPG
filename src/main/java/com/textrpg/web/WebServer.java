@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -91,8 +92,7 @@ public final class WebServer {
                 return;
             }
             if (path.equals("/api/reset") && method.equals("POST")) {
-                session.reset();
-                send(exchange, 200, "text/plain; charset=UTF-8", "世界已重置");
+                handleReset(exchange);
                 return;
             }
             if (path.equals("/api/save") && method.equals("POST")) {
@@ -160,6 +160,34 @@ public final class WebServer {
         } catch (SaveException ex) {
             send(exchange, 400, "text/plain; charset=UTF-8", ex.getMessage());
         }
+    }
+
+    /** 重置：先备份旧档，再重置并立即保存新世界；备份失败则取消重置。 */
+    private void handleReset(HttpExchange exchange) throws IOException {
+        Path backup;
+        try {
+            backup = saves.backupForReset();
+        } catch (SaveException ex) {
+            send(exchange, 400, "text/plain; charset=UTF-8",
+                    "重置已取消：" + ex.getMessage());
+            return;
+        }
+
+        session.reset();
+
+        try {
+            saves.save(session);
+        } catch (SaveException ex) {
+            String tail = (backup == null) ? "" : "（旧存档备份：" + backup.getFileName() + "）";
+            send(exchange, 400, "text/plain; charset=UTF-8",
+                    "世界已重置，但新存档保存失败：" + ex.getMessage() + tail);
+            return;
+        }
+
+        String message = (backup == null)
+                ? "世界已重置，并已保存新进度"
+                : "世界已重置，旧存档已备份为 " + backup.getFileName();
+        send(exchange, 200, "text/plain; charset=UTF-8", message);
     }
 
     private void handleLoad(HttpExchange exchange) throws IOException {

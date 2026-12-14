@@ -301,7 +301,8 @@ class WolfTest {
 
     @Test
     void deathClearsHuntersOfThatPrey() {
-        Session session = new Session(true);
+        // AI 关掉：只验证死亡瞬间的狩猎转移，不让哥布林在 60 秒里随机把玩家再杀一次
+        Session session = new Session(false);
         Entity wolf = session.world().findByName("狼").get(0);
         wolf.setAttr("hunting", true);
         wolf.setAttr("prey_id", session.player().id());
