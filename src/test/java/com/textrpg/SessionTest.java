@@ -84,7 +84,7 @@ class SessionTest {
 
     @Test
     void wrongArityShowsUsageFromCatalog() {
-        assertEquals(List.of("[提示] 用法: attack [物品] <目标>"), new Session().execute("attack"));
+        assertEquals(List.of("[提示] 用法: attack [物品-]<目标>"), new Session().execute("attack"));
     }
 
     @Test
@@ -93,7 +93,7 @@ class SessionTest {
         session.execute("take 匕首");
 
         // 徒手 6；持匕首：base 4 + edge 2，中间一行解释"为什么更疼"
-        List<String> lines = session.execute("attack 匕首 哥布林");
+        List<String> lines = session.execute("attack 匕首-哥布林");
 
         assertEquals(3, lines.size(), lines.toString());
         assertTrue(lines.get(0).contains("哥布林#"), lines.toString());
@@ -108,7 +108,7 @@ class SessionTest {
         session.execute("take 木棍");
 
         // 木棍 sharpness=0，不产生 EDGE，等同徒手，也没有解释行
-        List<String> lines = session.execute("attack 木棍 哥布林");
+        List<String> lines = session.execute("attack 木棍-哥布林");
 
         assertEquals(1, lines.size(), "不该有锋利加成行：" + lines);
         assertTrue(lines.get(0).endsWith("→ 6"), lines.toString());
@@ -120,7 +120,7 @@ class SessionTest {
         Entity dagger = session.world().findByName("匕首").get(0);
 
         assertEquals(List.of(dagger.name() + " 不在你手上"),
-                session.execute("attack 匕首 哥布林"));
+                session.execute("attack 匕首-哥布林"));
     }
 
     @Test
@@ -129,7 +129,7 @@ class SessionTest {
         session.execute("take 匕首");
         session.execute("stow 匕首");
 
-        List<String> lines = session.execute("attack 匕首 哥布林");
+        List<String> lines = session.execute("attack 匕首-哥布林");
 
         assertTrue(lines.get(0).contains("不在你手上"), lines.toString());
     }
@@ -221,7 +221,7 @@ class SessionTest {
 
     @Test
     void missingItemIsReported() {
-        assertEquals(List.of("[提示] 找不到物品: 不存在"), new Session().execute("attack 不存在 哥布林"));
+        assertEquals(List.of("[提示] 找不到物品: 不存在"), new Session().execute("attack 不存在-哥布林"));
     }
 
     @Test

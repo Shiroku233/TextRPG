@@ -17,6 +17,10 @@ const playerNameEl = document.getElementById('player-name');
 const hpFill = document.getElementById('hp-fill');
 const hpText = document.getElementById('hp-text');
 const playerStatuses = document.getElementById('player-statuses');
+const goalList = document.getElementById('goal-list');
+const goalProgress = document.getElementById('goal-progress');
+const goalsDrawer = document.getElementById('goals-drawer');
+const titleEl = document.getElementById('title');
 
 /** 全部事件（玩家相关 + 次要），供"事件历史"抽屉使用。 */
 const historyLines = [];
@@ -135,6 +139,8 @@ function render() {
     if (!view) return;
 
     playerName = view.playerName || '';
+    titleEl.textContent = 'TextRPG ' + (view.version || '');
+    document.title = titleEl.textContent;
     const width = view.width || 0;
     const height = view.height || 0;
     const actor = view.actor || { x: null, y: null };
@@ -147,6 +153,7 @@ function render() {
 
     renderGrid(width, height, actor, sight, viewRange);
     renderInventory();
+    renderGoals();
     renderCommands();
     renderPlayer();
     if (!bagEl.classList.contains('hidden')) renderBagWindow();
@@ -373,6 +380,29 @@ function fmtNumber(value) {
     return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 }
 
+function renderGoals() {
+    if (!view) return;
+    const goals = view.goals || [];
+    const done = goals.filter(g => g.done).length;
+    goalProgress.textContent = goals.length ? done + ' / ' + goals.length : '';
+    goalList.innerHTML = '';
+
+    if (!goals.length) {
+        goalList.appendChild(el('span', 'empty', '没有里程碑'));
+        return;
+    }
+
+    for (const goal of goals) {
+        const row = el('div', 'goal-row' + (goal.done ? ' done' : ''));
+        row.appendChild(el('span', 'goal-check', goal.done ? '✓' : '○'));
+        const body = el('div', 'goal-body');
+        body.appendChild(el('span', 'goal-title', goal.title));
+        if (goal.hint) body.appendChild(el('span', 'goal-hint', goal.hint));
+        row.appendChild(body);
+        goalList.appendChild(row);
+    }
+}
+
 function renderCommands() {
     if (!view) return;
 
@@ -447,7 +477,39 @@ document.getElementById('reset').addEventListener('click', async () => {
     await refresh();
 });
 
+document.getElementById('save').addEventListener('click', async () => {
+    const response = await fetch('/api/save', { method: 'POST' });
+    appendLine('[提示] ' + await response.text());
+});
+
+document.getElementById('load').addEventListener('click', async () => {
+    const response = await fetch('/api/load', { method: 'POST' });
+    const text = await response.text();
+    if (!response.ok) {
+        appendLine('[提示] ' + text);
+        return;
+    }
+
+    selected = null;
+    historyLines.length = 0;
+    historyList.innerHTML = '';
+    toasts.innerHTML = '';
+    appendLine('[提示] ' + text);
+    await refresh();
+});
+
+document.getElementById('goals-open').addEventListener('click', () => {
+    bagEl.classList.add('hidden');
+    historyEl.classList.add('hidden');
+    goalsDrawer.classList.remove('hidden');
+});
+
+document.getElementById('goals-close').addEventListener('click', () => {
+    goalsDrawer.classList.add('hidden');
+});
+
 document.getElementById('history-btn').addEventListener('click', () => {
+    goalsDrawer.classList.add('hidden');
     historyEl.classList.remove('hidden');
     renderHistory();
 });
@@ -457,6 +519,7 @@ document.getElementById('history-close').addEventListener('click', () => {
 });
 
 document.getElementById('bag-open').addEventListener('click', () => {
+    goalsDrawer.classList.add('hidden');
     bagEl.classList.remove('hidden');
     renderBagWindow();
 });
@@ -469,6 +532,7 @@ document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     bagEl.classList.add('hidden');
     historyEl.classList.add('hidden');
+    goalsDrawer.classList.add('hidden');
 });
 
 cmdSearch.addEventListener('input', renderCommands);

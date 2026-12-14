@@ -3,6 +3,7 @@ package com.textrpg.core.content.load;
 import com.textrpg.core.content.catalog.ActionCatalog;
 import com.textrpg.core.content.catalog.AiCatalog;
 import com.textrpg.core.content.catalog.CapabilityCatalog;
+import com.textrpg.core.content.catalog.GoalCatalog;
 import com.textrpg.core.content.catalog.LabelCatalog;
 import com.textrpg.core.content.catalog.PrototypeCatalog;
 import com.textrpg.core.content.catalog.StatusCatalog;
@@ -44,7 +45,8 @@ public final class TemplateLoader {
                 LabelCatalog.load(base + "labels.yaml"),
                 SymbolCatalog.load(base + "symbols.yaml"),
                 AiCatalog.load(base + "ai.yaml"),
-                CapabilityCatalog.load(base + "capabilities.yaml"));
+                CapabilityCatalog.load(base + "capabilities.yaml"),
+                GoalCatalog.load(base + "goals.yaml"));
     }
 
     public static Templates load() {
@@ -60,7 +62,8 @@ public final class TemplateLoader {
                             LabelCatalog labels,
                             SymbolCatalog symbols,
                             AiCatalog ai,
-                            List<CapabilityDef> capabilities) {
+                            List<CapabilityDef> capabilities,
+                            GoalCatalog goals) {
 
         public Templates {
             capabilities = List.copyOf(capabilities);

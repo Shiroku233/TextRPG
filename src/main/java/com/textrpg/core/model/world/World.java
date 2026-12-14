@@ -77,6 +77,54 @@ public class World
         return e;
     }
 
+    // ---------------- 存档还原 ----------------
+
+    /** 读档专用：按原 id、原名恢复实体（不重新拼 #id）。 */
+    public Entity restoreEntity(int id, String name, String prototype)
+    {
+        if (entities.containsKey(id)) {
+            throw new IllegalArgumentException("重复的实体 id: " + id);
+        }
+        Entity e = new Entity(id, name, prototype);
+        entities.put(id, e);
+        return e;
+    }
+
+    /** 读档专用：恢复下一次分配的 id。 */
+    public void restoreCounters(int nextId, int nextTerrainId)
+    {
+        this.nextId = nextId;
+        this.nextTerrainId = nextTerrainId;
+    }
+
+    /** 读档专用：恢复时钟。 */
+    public void restoreClock(long now)
+    {
+        this.now = now;
+    }
+
+    /** 读档专用：直接建立父子/坐标关系，绕开"进入地形槽"的重定向。 */
+    public void restorePlacement(Entity child, Entity parent, Cell cell)
+    {
+        detach(child);
+        if (parent == null) return;
+
+        parents.put(child.id(), parent.id());
+        children.computeIfAbsent(parent.id(), k -> new ArrayList<>()).add(child.id());
+        if (cell != null) cells.put(child.id(), cell);
+
+        if (cell != null && Boolean.TRUE.equals(child.attr("terrain"))) {
+            terrainIndex.computeIfAbsent(parent.id(), k -> new HashMap<>())
+                    .put(cellKey(cell), child.id());
+        }
+    }
+
+    /** 当前的下一个普通实体 id（存档用）。 */
+    public int nextId() { return nextId; }
+
+    /** 当前的下一个地形实体 id（存档用）。 */
+    public int nextTerrainId() { return nextTerrainId; }
+
     // ---------------- 读接口 ----------------
     // 写操作应经 Applicator，不要绕过 World.setEntityAttr 直接改。
 
@@ -246,6 +294,9 @@ public class World
         }
         if (baseName.contains("#")) {
             throw new IllegalArgumentException("名字里不能有 #（# 后面是 id，由系统维护）");
+        }
+        if (baseName.contains("-")) {
+            throw new IllegalArgumentException("名字里不能有 -（- 用来分隔物品与目标）");
         }
         e.setName(baseName + "#" + e.id());
     }

@@ -48,7 +48,7 @@ class TerrainInteractionTest {
         Entity stick = world.findByName("木棍").get(0);
         world.move(stick, session.player());   // 拿在手上
 
-        session.execute("place 木棍 测试墙");
+        session.execute("place 木棍-测试墙");
 
         Entity slot = world.parentOf(stick).orElseThrow();
         assertEquals("挂点", slot.attr("slot_name"), "放进了墙的挂点槽");

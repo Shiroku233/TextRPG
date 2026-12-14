@@ -32,11 +32,11 @@ class DeathTest {
         Session session = new Session();
         killGoblin(session);
 
-        Entity corpse = session.world().findByName("哥布林-尸体").get(0);
+        Entity corpse = session.world().findByName("哥布林（尸体）").get(0);
 
         assertEquals(Boolean.TRUE, corpse.attr("dead"));
         assertEquals(0.0, corpse.attr("hp", 0.0), 1e-9);
-        assertTrue(corpse.name().startsWith("哥布林-尸体#"), corpse.name());
+        assertTrue(corpse.name().startsWith("哥布林（尸体）#"), corpse.name());
     }
 
     @Test
@@ -55,10 +55,10 @@ class DeathTest {
         Session session = new Session();
         killGoblin(session);
 
-        List<String> lines = session.execute("attack 哥布林-尸体");
+        List<String> lines = session.execute("attack 哥布林（尸体）");
 
         assertEquals(List.of("[提示] 条件不满足"), lines, "尸体不再挨打，血量不会继续掉");
-        assertEquals(0.0, byName(session, "哥布林-尸体").attr("hp", 0.0), 1e-9);
+        assertEquals(0.0, byName(session, "哥布林（尸体）").attr("hp", 0.0), 1e-9);
     }
 
     @Test
@@ -66,7 +66,7 @@ class DeathTest {
         Session session = new Session();
         killGoblin(session);
 
-        Entity corpse = byName(session, "哥布林-尸体");
+        Entity corpse = byName(session, "哥布林（尸体）");
 
         assertEquals(Boolean.TRUE, corpse.attr("corpse"));
         long now = session.world().now();
@@ -79,13 +79,13 @@ class DeathTest {
     void corpseVanishesAfterAnHour() {
         Session session = new Session();
         killGoblin(session);
-        assertTrue(session.world().findByName("哥布林-尸体").size() == 1);
+        assertTrue(session.world().findByName("哥布林（尸体）").size() == 1);
 
         for (int i = 0; i < 60; i++) {
             session.execute("wait");      // 60 × 60 = 3600 秒
         }
 
-        assertTrue(session.world().findByName("哥布林-尸体").isEmpty(),
+        assertTrue(session.world().findByName("哥布林（尸体）").isEmpty(),
                 "3600 秒后尸体应当被清掉");
     }
 
@@ -126,7 +126,7 @@ class DeathTest {
         Session session = new Session();
         killGoblin(session);
 
-        List<String> lines = session.execute("look 哥布林-尸体");
+        List<String> lines = session.execute("look 哥布林（尸体）");
 
         assertTrue(lines.stream().anyMatch(l -> l.contains("已经倒下了")), lines.toString());
     }

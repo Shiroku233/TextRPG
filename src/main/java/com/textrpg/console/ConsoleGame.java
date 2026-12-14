@@ -26,6 +26,9 @@ public class ConsoleGame
             for (String out : session.execute(line)) {
                 System.out.println(out);
             }
+            for (Session.GoalState goal : session.drainNewlyCompletedGoals()) {
+                System.out.println("[事件] 里程碑达成：" + goal.title());
+            }
         }
     }
 }

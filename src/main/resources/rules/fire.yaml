@@ -16,8 +16,9 @@
          and hasAttr($target, 'burning') == false
          and (nearbyHas($actor, 'fire_source', 1) or nearbyCap($actor, 'FLAME', 1))
          and ((distance($actor, $target) >= 0 
-         and distance($actor, $target) <= 1)
-         or contains($actor, $target))"
+              and distance($actor, $target) <= 1
+              and onGround($target))
+              or contains($actor, $target))"
   effects:
     - op: NARRATE
       text: 点着了
@@ -77,8 +78,9 @@
   action: extinguish
   when: "hasCap($target, 'FLAME')
          and ((distance($actor, $target) >= 0 
-         and distance($actor, $target) <= 1)
-         or contains($actor, $target))"
+              and distance($actor, $target) <= 1
+              and onGround($target))
+              or contains($actor, $target))"
   effects:
     - op: STATUS_REMOVE
       target: "= $target"
@@ -87,9 +89,15 @@
       text: 熄灭了
 
 # 熄灭材料：名字与火势也要一起收回去（普通燃烧物没有 original_name，不匹配）。
+# 必须和主规则一样真的"够得着、点着"，否则隔空 extinguish 会只改名不灭火。
 - id: fire.extinguish.material
   action: extinguish
-  when: "hasAttr($target, 'original_name')"
+  when: "hasAttr($target, 'original_name')
+         and hasCap($target, 'FLAME')
+         and ((distance($actor, $target) >= 0 
+              and distance($actor, $target) <= 1
+              and onGround($target))
+              or contains($actor, $target))"
   effects:
     - op: SET_NAME
       target: "= $target"

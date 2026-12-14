@@ -84,6 +84,15 @@ class IdentityTest {
     }
 
     @Test
+    void renameRejectsDashInName() {
+        World world = new World();
+        Entity stick = world.createEntity("木棍", "item/stick");
+
+        // - 是"物品-目标"的分隔符，名字里不能出现
+        assertThrows(IllegalArgumentException.class, () -> world.rename(stick, "老-伙计"));
+    }
+
+    @Test
     void renameRejectsBlankName() {
         World world = new World();
         Entity stick = world.createEntity("木棍", "item/stick");

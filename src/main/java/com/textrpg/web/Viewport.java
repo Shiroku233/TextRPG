@@ -1,5 +1,7 @@
 package com.textrpg.web;
 
+import com.textrpg.app.BuildInfo;
+import com.textrpg.app.Session;
 import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.model.action.ActionDef;
@@ -32,7 +34,14 @@ public final class Viewport {
     public static Map<String, Object> build(World world, Entity player,
                                             List<ActionDef> commands, StatusCatalog statuses,
                                             SymbolCatalog symbols) {
+        return build(world, player, commands, statuses, symbols, List.of());
+    }
+
+    public static Map<String, Object> build(World world, Entity player,
+                                            List<ActionDef> commands, StatusCatalog statuses,
+                                            SymbolCatalog symbols, List<Session.GoalState> goals) {
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", BuildInfo.VERSION);
 
         Entity space = world.locationOf(player).orElse(null);
         out.put("space", space == null ? null : space.name());
@@ -138,6 +147,18 @@ public final class Viewport {
                 .toList());
 
         out.put("player", playerInfo(world, statuses, player));
+
+        List<Map<String, Object>> goalViews = new ArrayList<>();
+        for (Session.GoalState goal : goals) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", goal.id());
+            item.put("title", goal.title());
+            item.put("hint", goal.hint());
+            item.put("done", goal.done());
+            goalViews.add(item);
+        }
+        out.put("goals", goalViews);
+
         return out;
     }
 
@@ -148,7 +169,9 @@ public final class Viewport {
 
         out.put("name", player.name());
         out.put("hp", player.attr("hp", 0.0));
-        if (player.hasAttr("hp_max")) {
+        if (player.hasAttr("max_hp")) {
+            out.put("hpMax", player.attr("max_hp", 0.0));
+        } else if (player.hasAttr("hp_max")) {
             out.put("hpMax", player.attr("hp_max", 0.0));
         }
 

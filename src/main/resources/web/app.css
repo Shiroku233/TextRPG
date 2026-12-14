@@ -75,6 +75,27 @@ button.mini {
 }
 button.mini:hover { background: #232a34; }
 
+/* ---------- 里程碑（侧面抽屉） ---------- */
+
+.side-tab {
+    position: fixed; right: 0; top: 150px; z-index: 45;
+    padding: 9px 10px; border: 1px solid #2b313a; border-right: none;
+    border-radius: 8px 0 0 8px; background: #1b2028; color: #b9c4d0;
+    font: inherit; font-size: 12px; cursor: pointer;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, .35);
+}
+.side-tab:hover { background: #232a34; color: #d7dbe0; }
+
+#goal-list { flex: 1; overflow-y: auto; padding: 10px 12px; }
+
+.goal-row { display: flex; gap: 8px; align-items: flex-start; padding: 5px 2px; }
+.goal-check { color: #6b7684; width: 1em; flex: 0 0 1em; }
+.goal-row.done .goal-check { color: #7fd18b; }
+.goal-body { display: flex; flex-direction: column; gap: 1px; }
+.goal-title { color: #c9d1d9; }
+.goal-row.done .goal-title { color: #7fd18b; }
+.goal-hint { color: #6b7684; font-size: 12px; }
+
 /* ---------- 命令图鉴 ---------- */
 
 #cmd-search {

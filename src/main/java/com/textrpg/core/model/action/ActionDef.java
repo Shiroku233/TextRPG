@@ -23,18 +23,24 @@ public record ActionDef(String key, String label, boolean needsTarget,
         }
     }
 
-    /** 输入用法，如 {@code attack [物品] <目标>}。 */
+    /** 输入用法，如 {@code attack [物品-]<目标>}。 */
     public String usage() {
         StringBuilder sb = new StringBuilder(key);
-        switch (itemMode) {
-            case OPTIONAL -> sb.append(" [物品]");
-            case REQUIRED -> sb.append(" <物品>");
-            case NONE -> {
-                // 不加
+        if (itemMode != ItemMode.NONE && needsTarget) {
+            // 物品与目标合成一个词，用 "-" 分隔：匕首-哥布林
+            sb.append(itemMode == ItemMode.OPTIONAL ? " [物品-]" : " <物品>-");
+            sb.append("<目标>");
+        } else {
+            switch (itemMode) {
+                case OPTIONAL -> sb.append(" [物品]");
+                case REQUIRED -> sb.append(" <物品>");
+                case NONE -> {
+                    // 不加
+                }
             }
-        }
-        if (needsTarget) {
-            sb.append(" <目标>");
+            if (needsTarget) {
+                sb.append(" <目标>");
+            }
         }
         if (extra != null && !extra.isBlank()) {
             sb.append(" <").append(extra).append(">");
@@ -42,10 +48,10 @@ public record ActionDef(String key, String label, boolean needsTarget,
         return sb.toString();
     }
 
-    /** 这个动作一共要几个词。 */
+    /** 这个动作一共要几个词。物品+目标的动作共用第二个词。 */
     public int tokenCount() {
         int count = needsTarget ? 2 : 1;
-        if (itemMode != ItemMode.NONE) count++;
+        if (itemMode != ItemMode.NONE && !needsTarget) count++;
         if (extra != null && !extra.isBlank()) count++;
         return count;
     }

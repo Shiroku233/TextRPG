@@ -52,10 +52,13 @@ import java.util.Set;
  *   <li>{@code nearbyCap(e, cap, radius)} —— 身上或附近有没有具备某能力的实体</li>
  *   <li>{@code id(e)} —— 实体编号（用于锁定目标）；不是实体时为 0</li>
  *   <li>{@code inSlot(e, name)} —— 实体是否在某个名字的槽里（躲藏判据）</li>
+ *   <li>{@code onGround(e)} —— 是否在地面/地形槽里（不是被手、背包、箱子装着）</li>
  *   <li>{@code stepX(e, target)} / {@code stepY(e, target)} —— 朝目标走一步的下一格坐标（绕开阻挡）；无路可走时原地</li>
  *   <li>{@code distanceToCell(e, x, y)} —— 实体到某格的切比雪夫距离；没有坐标时 -1</li>
  *   <li>{@code nearbyTerrain(e, prototype, radius)} —— 附近有没有某种地形（脚下也算）</li>
  *   <li>{@code countSlot(e, slot)} —— 某个槽里有几件（手按件数限量）</li>
+ *   <li>{@code countProto(prototype)} —— 世界里有几个该原型的实体</li>
+ *   <li>{@code countMarked(prototype, key)} —— 世界里有几个实体带某标记；prototype 写 {@code *} 表示任意</li>
  *   <li>{@code slotMass(e, slot)} —— 某个槽里东西的总质量（背包按重量限量）</li>
  *   <li>{@code roll()} —— [0,1) 随机数</li>
  * </ul>
@@ -102,6 +105,7 @@ public final class BuiltinFunctions {
             case "nearbyCap" -> nearbyCap(name, args, ctx);
             case "id" -> id(name, args);
             case "inSlot" -> inSlot(name, args, ctx);
+            case "onGround" -> onGround(name, args, ctx);
             case "stepX" -> stepToward(name, args, ctx, true);
             case "stepY" -> stepToward(name, args, ctx, false);
             case "distanceToCell" -> distanceToCell(name, args, ctx);
@@ -117,6 +121,8 @@ public final class BuiltinFunctions {
             case "prototypeOf" -> prototypeOf(name, args, ctx);
             case "byName" -> byName(name, args, ctx);
             case "countSlot" -> countSlot(name, args, ctx);
+            case "countProto" -> countProto(name, args, ctx);
+            case "countMarked" -> countMarked(name, args, ctx);
             case "slotMass" -> slotMass(name, args, ctx);
             case "roll" -> {
                 arity(name, args, 0, 0);
@@ -581,6 +587,13 @@ public final class BuiltinFunctions {
                 && slot.equals(parent.attr("slot_name"));
     }
 
+    /** {@code onGround(e)}：在地面或地形槽里（不是被实体容器装着）。 */
+    private static Object onGround(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        Entity entity = Values.entity(args.get(0), name);
+        return entity != null && ctx.world().isOnGround(entity);
+    }
+
     /** 标记算不算"有"：true，或大于 0 的数值。 */
     private static boolean truthy(Object value) {
         if (value instanceof Boolean b) return b;
@@ -598,6 +611,30 @@ public final class BuiltinFunctions {
         long count = ctx.world().contents(entity).stream()
                 .filter(item -> slot.equals(item.attr("slot")))
                 .count();
+        return (double) count;
+    }
+
+    /** {@code countProto(prototype)}：世界里有几个该原型的实体。 */
+    private static Object countProto(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        String prototype = Values.str(args.get(0), name);
+        long count = 0;
+        for (Entity entity : ctx.world().getAllEntity()) {
+            if (prototype.equals(entity.prototype())) count++;
+        }
+        return (double) count;
+    }
+
+    /** {@code countMarked(prototype, key)}：带某标记的实体数量；原型写 * 表示任意。 */
+    private static Object countMarked(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        String prototype = Values.str(args.get(0), name);
+        String key = Values.str(args.get(1), name);
+        long count = 0;
+        for (Entity entity : ctx.world().getAllEntity()) {
+            if (!"*".equals(prototype) && !prototype.equals(entity.prototype())) continue;
+            if (truthy(entity.attr(key))) count++;
+        }
         return (double) count;
     }
 

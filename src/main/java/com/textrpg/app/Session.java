@@ -10,6 +10,10 @@ import com.textrpg.core.component.Intent;
 import com.textrpg.core.content.catalog.ActionCatalog;
 import com.textrpg.core.model.action.ActionDef;
 import com.textrpg.core.content.catalog.AiCatalog;
+import com.textrpg.core.content.catalog.GoalCatalog;
+import com.textrpg.core.expr.EvalContext;
+import com.textrpg.core.expr.ExprEvaluator;
+import com.textrpg.core.model.capability.CapabilitySet;
 import com.textrpg.core.content.load.InstanceLoader;
 import com.textrpg.core.model.action.ItemMode;
 import com.textrpg.core.content.catalog.LabelCatalog;
@@ -28,6 +32,7 @@ import com.textrpg.core.model.rule.RuleLoader;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,7 +80,11 @@ public final class Session {
     private final SymbolCatalog symbols;
     private final AiCatalog ai;
     private final List<CapabilityDef> capabilities;
+    private final GoalCatalog goals;
     private final ChangeRenderer renderer;
+    private final ExprEvaluator goalEvaluator = new ExprEvaluator();
+    private final Random goalRandom = new Random(0);
+    private final List<GoalState> newlyCompleted = new ArrayList<>();
     /** 为 null 表示这个会话不让 NPC 行动（单元测试用）。 */
     private final AiDirector director;
 
@@ -103,6 +112,7 @@ public final class Session {
         this.symbols = templates.symbols();
         this.ai = templates.ai();
         this.capabilities = templates.capabilities();
+        this.goals = templates.goals();
 
         this.renderer = new ChangeRenderer(this.labels);
         this.director = aiEnabled
@@ -116,9 +126,196 @@ public final class Session {
         this(false);
     }
 
+    // ---------------- 里程碑 ----------------
+
+    /** 界面用的里程碑状态。done 来自玩家身上的 {@code goal_<id>} 属性。 */
+    public record GoalState(String id, String title, String hint, boolean done) {}
+
+    /** 当前全部里程碑（含未完成）。 */
+    public List<GoalState> goalStates() {
+        List<GoalState> out = new ArrayList<>();
+        for (GoalCatalog.Goal goal : goals.all()) {
+            boolean done = Boolean.TRUE.equals(player.attr("goal_" + goal.id()));
+            out.add(new GoalState(goal.id(), goal.title(), goal.hint(), done));
+        }
+        return out;
+    }
+
+    /** 取出"自上次调用以来新达成"的里程碑；Web/控制台用它补一行提示。 */
+    public List<GoalState> drainNewlyCompletedGoals() {
+        List<GoalState> out = List.copyOf(newlyCompleted);
+        newlyCompleted.clear();
+        return out;
+    }
+
+    /** 每次命令后检查里程碑；条件成立就永久打勾（写入玩家属性，自动进存档）。 */
+    private void updateGoals() {
+        if (player == null || goals.isEmpty()) return;
+
+        Intent intent = new Intent(player, null, "goal", null);
+        EvalContext ctx = new EvalContext(world, intent, new CapabilitySet(), goalRandom, player);
+
+        for (GoalCatalog.Goal goal : goals.all()) {
+            String key = "goal_" + goal.id();
+            if (Boolean.TRUE.equals(player.attr(key))) continue;
+
+            if (goalEvaluator.evalBool(goal.when(), ctx)) {
+                applicator.apply(List.of(new Change.SetAttr(player, key, true)));
+                newlyCompleted.add(new GoalState(goal.id(), goal.title(), goal.hint(), true));
+            }
+        }
+    }
+
+    // ---------------- 存档 / 读档 ----------------
+
+    /** 把当前世界打包成存档（只含运行时状态，不含模板与规则）。 */
+    public SaveGame snapshot() {
+        if (world == null) {
+            throw new SaveException("世界还没准备好");
+        }
+
+        List<SaveGame.SavedEntity> entities = new ArrayList<>();
+        List<SaveGame.SavedLink> parents = new ArrayList<>();
+        List<SaveGame.SavedCell> cells = new ArrayList<>();
+
+        for (Entity e : world.getAllEntity()) {
+            entities.add(new SaveGame.SavedEntity(
+                    e.id(), e.prototype(), e.name(), new LinkedHashMap<>(e.attrs())));
+
+            world.parentOf(e).ifPresent(parent ->
+                    parents.add(new SaveGame.SavedLink(e.id(), parent.id())));
+            world.directCellOf(e).ifPresent(cell ->
+                    cells.add(new SaveGame.SavedCell(e.id(), cell.x(), cell.y())));
+        }
+
+        Map<Integer, Long> nextAt = (director == null)
+                ? Map.of()
+                : director.snapshotSchedule();
+
+        return new SaveGame(SaveService.SCHEMA_VERSION, SaveService.GAME_VERSION,
+                world.now(), player.id(), world.nextId(), world.nextTerrainId(),
+                nextAt, entities, parents, cells);
+    }
+
+    /** 用存档替换当前世界。任何校验失败都在替换字段之前抛出。 */
+    public void restore(SaveGame save) {
+        if (save == null) {
+            throw new SaveException("存档是空的");
+        }
+        if (save.entities() == null || save.entities().isEmpty()) {
+            throw new SaveException("存档里没有实体");
+        }
+
+        World fresh = new World();
+        int maxNormal = 0;
+        int maxTerrain = 0;
+        for (SaveGame.SavedEntity saved : save.entities()) {
+            if (saved.id() >= 1_000_000) maxTerrain = Math.max(maxTerrain, saved.id());
+            else maxNormal = Math.max(maxNormal, saved.id());
+        }
+        fresh.restoreCounters(Math.max(save.nextId(), maxNormal + 1),
+                Math.max(save.nextTerrainId(), maxTerrain + 1));
+        fresh.restoreClock(save.time());
+
+        Map<Integer, Entity> byId = new HashMap<>();
+        for (SaveGame.SavedEntity saved : save.entities()) {
+            if (saved.prototype() == null || !prototypes.has(saved.prototype())) {
+                throw new SaveException("存档里的原型不存在: " + saved.prototype()
+                        + "（" + saved.name() + "）");
+            }
+            Entity e = fresh.restoreEntity(saved.id(), migrateLegacyName(saved.name()), saved.prototype());
+            if (saved.attrs() != null) {
+                for (Map.Entry<String, Object> entry : saved.attrs().entrySet()) {
+                    e.setAttr(entry.getKey(), normalizeAttr(entry.getValue()));
+                }
+            }
+            byId.put(e.id(), e);
+        }
+
+        Map<Integer, Integer> parentIds = new HashMap<>();
+        if (save.parents() != null) {
+            for (SaveGame.SavedLink link : save.parents()) {
+                parentIds.put(link.child(), link.parent());
+            }
+        }
+        Map<Integer, Cell> cellMap = new HashMap<>();
+        if (save.cells() != null) {
+            for (SaveGame.SavedCell cell : save.cells()) {
+                cellMap.put(cell.entity(), new Cell(cell.x(), cell.y()));
+            }
+        }
+
+        for (Entity e : fresh.getAllEntity()) {
+            Integer parentId = parentIds.get(e.id());
+            Entity parent = null;
+            if (parentId != null) {
+                parent = byId.get(parentId);
+                if (parent == null) {
+                    throw new SaveException("存档损坏：实体 " + e.id()
+                            + " 的父实体 " + parentId + " 不存在");
+                }
+            }
+
+            Cell cell = cellMap.get(e.id());
+            if (parent == null && cell != null) {
+                throw new SaveException("存档损坏：实体 " + e.id() + " 有坐标却没有父实体");
+            }
+            fresh.restorePlacement(e, parent, cell);
+        }
+
+        Entity freshPlayer = fresh.findById(save.playerId())
+                .orElseThrow(() -> new SaveException(
+                        "存档损坏：找不到玩家实体 " + save.playerId()));
+
+        List<Rule> rules = RuleLoader.loadSet(RULES_RESOURCE);
+        actions.requireKnown(rules.stream().map(Rule::action).distinct().toList());
+
+        RuleEngine freshEngine = new RuleEngine(rules, capabilities);
+        Applicator freshApplicator = new Applicator(fresh, prototypes);
+
+        // 全部校验通过，才替换字段
+        this.world = fresh;
+        this.player = freshPlayer;
+        this.engine = freshEngine;
+        this.applicator = freshApplicator;
+        this.pendingMove = null;
+
+        if (director != null) {
+            director.register(fresh);
+            if (save.aiNextAt() != null && !save.aiNextAt().isEmpty()) {
+                director.restoreSchedule(save.aiNextAt());
+            }
+        }
+
+        // 旧存档可能还没有里程碑状态：读档时按当前世界补算一次，
+        // 但不把"读档时的补算"当成新达成来提示。
+        updateGoals();
+        newlyCompleted.clear();
+    }
+
+    /** JSON 里的数字一律是 Number，读档时统一回 Double。 */
+    private static Object normalizeAttr(Object value) {
+        return (value instanceof Number n) ? (Object) n.doubleValue() : value;
+    }
+
+    /**
+     * 旧存档允许名字里带 "-"（例如 "哥布林-尸体"）。
+     * "-" 现在是"物品-目标"的分隔符，所以读档时把旧名字迁移掉：
+     * "-尸体" → "（尸体）"，其余 "-" → 全角 "－"。
+     */
+    private static String migrateLegacyName(String name) {
+        if (name == null || !name.contains("-")) return name;
+        int hash = name.lastIndexOf('#');
+        String base = hash > 0 ? name.substring(0, hash) : name;
+        String suffix = hash > 0 ? name.substring(hash) : "";
+        base = base.replace("-尸体", "（尸体）").replace('-', '－');
+        return base + suffix;
+    }
+
     /** 重建世界与引擎。界面上的"重置"按钮调这个。 */
     public void reset() {
         pendingMove = null;
+        newlyCompleted.clear();
         World freshWorld = new World();
         // 顺序：地形（连带地区）→ 实体。地形是底子，实体放上去时就能落进正确的槽。
         TerrainLoader.load(freshWorld, TERRAIN_RESOURCE, prototypes);
@@ -187,6 +384,12 @@ public final class Session {
      * 未知动作、找不到目标、参数不对都在推进之前返回。
      */
     public List<String> execute(String raw) {
+        List<String> lines = new ArrayList<>(executeInternal(raw));
+        updateGoals();
+        return lines;
+    }
+
+    private List<String> executeInternal(String raw) {
         String line = (raw == null) ? "" : raw.trim();
         if (line.isEmpty()) {
             return List.of();
@@ -217,12 +420,12 @@ public final class Session {
             return withTime(new ArrayList<>(rename(parts, def)), def);
         }
 
+        boolean combined = def.needsTarget() && def.itemMode() != ItemMode.NONE;
         int expected = def.tokenCount();
-        int min = (def.itemMode() == ItemMode.OPTIONAL) ? expected - 1 : expected;
+        int min = (def.itemMode() == ItemMode.OPTIONAL && !combined) ? expected - 1 : expected;
         if (parts.length < min || parts.length > expected) {
             return hint("用法: " + def.usage());
         }
-        boolean hasItem = def.itemMode() != ItemMode.NONE && parts.length == expected;
 
         // 移动改为"预约"：现在只登记目的地与到达时刻，途中 AI 仍按旧位置判断。
         if ("move".equals(def.key())) {
@@ -246,23 +449,56 @@ public final class Session {
 
         int index = 1;
         Entity item = null;
-        if (hasItem) {
-            Lookup lookup = resolve(parts[index++], "物品");
-            if (lookup.error() != null) return List.of(lookup.error());
-            item = lookup.entity();
-
-            // 指定的东西必须真的在手上：不然"attack 匕首 哥布林"就能用地上的匕首，
-            // 甚至用背包里的 —— 动作说得越具体，越该检查前提。
-            if (!isInHand(item)) {
-                return List.of(item.name() + " 不在你手上");
-            }
-        }
-
         Entity target = null;
-        if (def.needsTarget()) {
-            Lookup lookup = resolve(parts[index], "目标");
+
+        if (combined) {
+            // 物品和目标合成一个词：物品-目标。名字禁止含 "-"，所以分隔明确。
+            String spec = parts[1];
+            String itemName = null;
+            String targetName = spec;
+
+            if (def.itemMode() == ItemMode.OPTIONAL
+                    && (!spec.contains("-") || !world.findByName(spec).isEmpty())) {
+                // 不带物品，只写目标；旧存档里带 "-" 的完整名也优先按目标处理
+            } else {
+                int dash = spec.indexOf('-');
+                if (dash <= 0 || dash == spec.length() - 1) {
+                    return hint("用法: " + def.usage());
+                }
+                itemName = spec.substring(0, dash);
+                targetName = spec.substring(dash + 1);
+            }
+
+            if (itemName != null) {
+                Lookup lookup = resolve(itemName, "物品");
+                if (lookup.error() != null) return List.of(lookup.error());
+                item = lookup.entity();
+                if (!isInHand(item)) {
+                    return List.of(item.name() + " 不在你手上");
+                }
+            }
+
+            Lookup lookup = resolve(targetName, "目标");
             if (lookup.error() != null) return List.of(lookup.error());
             target = lookup.entity();
+
+            if (def.itemMode() == ItemMode.OPTIONAL && item == null && isInHand(target)) {
+                return hint("用法: " + def.usage() + "（你是不是少写了目标？）");
+            }
+        } else {
+            if (def.itemMode() != ItemMode.NONE) {
+                Lookup lookup = resolve(parts[index++], "物品");
+                if (lookup.error() != null) return List.of(lookup.error());
+                item = lookup.entity();
+                if (!isInHand(item)) {
+                    return List.of(item.name() + " 不在你手上");
+                }
+            }
+            if (def.needsTarget()) {
+                Lookup lookup = resolve(parts[index], "目标");
+                if (lookup.error() != null) return List.of(lookup.error());
+                target = lookup.entity();
+            }
         }
 
         Intent intent = new Intent(player, item, def.key(), target);
@@ -627,7 +863,8 @@ public final class Session {
                 // 先说后改：叙述用生前的名字
                 lines.add(TAG_EVENT + " " + entity.name() + " 倒下了");
                 applicator.apply(List.of(
-                        new Change.SetName(entity, baseNameOf(entity) + "-尸体")));
+                        // 名字里不能有 "-"：它现在是"物品-目标"的分隔符
+                new Change.SetName(entity, baseNameOf(entity) + "（尸体）")));
                 // 3600 秒后湮灭（"腐烂"的临时替代）
                 applicator.apply(List.of(new Change.StatusAdd(entity, "corpse", 3600)));
             }
@@ -656,10 +893,17 @@ public final class Session {
                         new Change.SetAttr(hunter, "alert_x", (double) cell.x()),
                         new Change.SetAttr(hunter, "alert_y", (double) cell.y())));
             } else {
-                applicator.apply(List.of(
+                List<Change> cleared = new ArrayList<>(List.of(
                         new Change.StatusRemove(hunter, "hunting"),
                         new Change.StatusRemove(hunter, "alert"),
-                        new Change.RemoveAttr(hunter, "prey_id")));
+                        new Change.RemoveAttr(hunter, "prey_id"),
+                        new Change.RemoveAttr(hunter, "alert_x"),
+                        new Change.RemoveAttr(hunter, "alert_y")));
+                // 警惕中的狼丢了猎物：清掉警惕与记忆，恢复"会被气味吸引"
+                if (hunter.hasAttr("scent_attracted")) {
+                    cleared.add(new Change.SetAttr(hunter, "scent_attracted", true));
+                }
+                applicator.apply(cleared);
             }
         }
     }
@@ -675,6 +919,12 @@ public final class Session {
         applicator.apply(List.of(new Change.RemoveAttr(player, "dead")));
         applicator.apply(List.of(new Change.SetAttr(
                 player, "hp", player.attr("max_hp", 20.0))));
+
+        // 复活是"重新醒来"：不再带着烧、湿、溺水这些身上的负面状态
+        applicator.apply(List.of(
+                new Change.StatusRemove(player, "burning"),
+                new Change.StatusRemove(player, "wet"),
+                new Change.StatusRemove(player, "drowning")));
 
         List<String> lines = new ArrayList<>();
         Entity point = world.getAllEntity().stream()
@@ -915,8 +1165,14 @@ public final class Session {
         if (baseName.contains("#")) {
             return hint("名字里不能有 #（# 后面是 id，由系统维护）");
         }
+        if (baseName.contains("-")) {
+            return hint("名字里不能有 -（- 用来分隔物品与目标）");
+        }
 
         Entity entity = lookup.entity();
+        if (!isReachable(entity)) {
+            return hint("太远了，够不着");
+        }
         String before = entity.name();
         applicator.apply(List.of(new Change.SetName(entity, baseName)));
         // 旧名字要在 apply 之前记下来，否则渲染时读到的已经是新名字
@@ -942,6 +1198,21 @@ public final class Session {
     private record Lookup(Entity entity, String error) {}
 
     /** 拿在手上：被玩家直接带着，不是背包也不是塞在别处。 */
+    /** 够得着：自己、相邻/同格，或在你的携带链里（手、背包、手里的箱子）。 */
+    private boolean isReachable(Entity target) {
+        if (target.id() == player.id()) return true;
+
+        double distance = world.distance(player, target);
+        if (distance >= 0 && distance <= 1) return true;
+
+        Entity current = world.parentOf(target).orElse(null);
+        while (current != null) {
+            if (current.id() == player.id()) return true;
+            current = world.parentOf(current).orElse(null);
+        }
+        return false;
+    }
+
     private boolean isInHand(Entity item) {
         boolean carried = world.parentOf(item)
                 .map(parent -> parent.id() == player.id())

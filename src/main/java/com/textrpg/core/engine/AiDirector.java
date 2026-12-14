@@ -58,6 +58,17 @@ public final class AiDirector {
         }
     }
 
+    /** 存档用：当前所有行动者的下次行动时刻。 */
+    public Map<Integer, Long> snapshotSchedule() {
+        return Map.copyOf(nextAt);
+    }
+
+    /** 读档用：覆盖排期（先 register 再覆盖）。 */
+    public void restoreSchedule(Map<Integer, Long> schedule) {
+        nextAt.clear();
+        if (schedule != null) nextAt.putAll(schedule);
+    }
+
     /** 一个到点的行动者。 */
     public record Due(Entity actor, long at) {}
 
@@ -142,7 +153,7 @@ public final class AiDirector {
 
         Entity best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (Entity other : world.contents(space)) {
+        for (Entity other : world.descendants(space)) {
             if (other.id() == actor.id()) continue;
             if (!other.hasAttr("hp")) continue;
             if (other.hasAttr("dead")) continue;    // 不打尸体

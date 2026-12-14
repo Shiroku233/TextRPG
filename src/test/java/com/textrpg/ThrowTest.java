@@ -29,7 +29,7 @@ class ThrowTest {
         Entity goblin = byName(session, "哥布林");
 
         session.execute("take 石子");
-        List<String> lines = session.execute("throw 石子 哥布林");
+        List<String> lines = session.execute("throw 石子-哥布林");
 
         assertTrue(lines.stream().anyMatch(l -> l.contains("投掷命中")), lines.toString());
         assertEquals(7.0, goblin.attr("hp", 0.0), 1e-9, "伤害 = 质量 0.1 * 30 = 3");
@@ -44,7 +44,7 @@ class ThrowTest {
         Entity stone = byName(session, "石子");
 
         session.execute("take 石子");
-        session.execute("throw 石子 哥布林");
+        session.execute("throw 石子-哥布林");
 
         boolean stillCarried = session.world().locationOf(stone)
                 .map(location -> location.id() == session.player().id())
@@ -58,7 +58,7 @@ class ThrowTest {
         session.execute("take 石头");
 
         // 质量 5，HEAVY 能力让投掷规则不成立
-        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石头 哥布林"));
+        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石头-哥布林"));
     }
 
     @Test
@@ -67,7 +67,7 @@ class ThrowTest {
         session.execute("take 石子");
 
         // 稻草人在 (7,7)，玩家在 (3,4)，距离 4 > 射程 3
-        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石子 稻草人"));
+        assertEquals(List.of("[提示] 条件不满足"), session.execute("throw 石子-稻草人"));
     }
 
     @Test
@@ -76,7 +76,7 @@ class ThrowTest {
         Entity stone = byName(session, "石子");
 
         assertEquals(List.of(stone.name() + " 不在你手上"),
-                session.execute("throw 石子 哥布林"));
+                session.execute("throw 石子-哥布林"));
     }
 
     @Test
@@ -85,7 +85,7 @@ class ThrowTest {
         session.execute("take 石子");          // 5 秒
         long before = session.world().now();
 
-        session.execute("throw 石子 哥布林");   // 5 秒
+        session.execute("throw 石子-哥布林");   // 5 秒
 
         assertEquals(before + 5, session.world().now());
     }

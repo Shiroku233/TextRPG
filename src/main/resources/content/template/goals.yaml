@@ -1,0 +1,39 @@
+# 里程碑：新玩家的引导目标。
+#
+# 字段：
+#   id    稳定标识（小写字母/数字/下划线）；完成状态记在玩家身上 goal_<id> = true
+#   title 标题
+#   hint  提示（可省略）
+#   when  完成条件；$actor 是玩家；可以调用 countProto / countMarked
+#
+# 一条达成后就永久打勾（属性进存档）；顺序就是界面上的顺序。
+
+- id: first_item
+  title: 身上有东西
+  hint: 走到物品旁边，用 take 或 bag 拿一件（比如木棍）
+  when: "countSlot($actor, 'hand') > 0 or contentsMass(containerOf($actor)) > 0"
+
+- id: make_fire
+  title: 生一堆火
+  hint: 捡起木棍或木头，靠近火石，用 ignite 点燃
+  when: "countMarked('*', 'burning') > 0"
+
+- id: catch_fish
+  title: 钓到一条鱼
+  hint: 捡起鱼竿，站在水边，用 fish 鱼竿
+  when: "countProto('item/fish') > 0"
+
+- id: eat_cooked_fish
+  title: 吃上烤鱼
+  hint: 鱼拿在手上，身旁要有火势 ≥2 的柴火，用 cook 鱼 烤熟，再 eat 烤鱼
+  when: "attr($actor, 'ate_cooked_fish', false) == true"
+
+- id: fell_tree
+  title: 砍倒一棵树
+  hint: 捡起斧头，走到树旁边，用 chop 斧头-树 砍
+  when: "countProto('terrain/stump') > 0"
+
+- id: lose_wolf
+  title: 甩掉一只狼
+  hint: 被狼追时钻进老树（enter 老树），让狼丢失目标
+  when: "countMarked('wolf', 'alert') > 0"

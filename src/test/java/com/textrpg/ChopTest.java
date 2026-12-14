@@ -55,7 +55,7 @@ class ChopTest {
             Entity axe = giveAxe(session, power);
             long before = session.world().now();
 
-            session.execute("chop " + axe.name() + " " + tree(session).name());
+            session.execute("chop " + axe.name() + "-" + tree(session).name());
 
             assertEquals(10L, session.world().now() - before,
                     "斧力 " + power + " 不该改变耗时");
@@ -68,7 +68,7 @@ class ChopTest {
             Session session = sessionWithTree();
             Entity axe = giveAxe(session, c[0]);
 
-            session.execute("chop " + axe.name() + " " + tree(session).name());
+            session.execute("chop " + axe.name() + "-" + tree(session).name());
 
             assertEquals(c[1], tree(session).attr("chop_hp", 0.0), 1e-9,
                     "斧力 " + c[0] + " 应当扣掉这么多耐久");
@@ -90,7 +90,7 @@ class ChopTest {
         Entity apple = world.createEntity("苹果", "item/apple");
         world.move(apple, world.slotOf(tree, "树冠"));
 
-        session.execute("chop " + axe.name() + " " + tree.name());
+        session.execute("chop " + axe.name() + "-" + tree.name());
 
         assertTrue(world.findById(tree.id()).isEmpty(), "树应当消失");
         assertTrue(world.terrainAt(space, new Cell(11, 10))

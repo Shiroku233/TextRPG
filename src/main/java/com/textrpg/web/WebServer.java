@@ -3,6 +3,8 @@ package com.textrpg.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.textrpg.app.SaveException;
+import com.textrpg.app.SaveService;
 import com.textrpg.app.Session;
 
 import java.io.IOException;
@@ -11,6 +13,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 
@@ -35,6 +38,7 @@ public final class WebServer {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final Session session;
+    private final SaveService saves = new SaveService();
     private HttpServer server;
 
     public WebServer(Session session) {
@@ -91,6 +95,19 @@ public final class WebServer {
                 send(exchange, 200, "text/plain; charset=UTF-8", "世界已重置");
                 return;
             }
+            if (path.equals("/api/save") && method.equals("POST")) {
+                handleSave(exchange);
+                return;
+            }
+            if (path.equals("/api/load") && method.equals("POST")) {
+                handleLoad(exchange);
+                return;
+            }
+            if (path.equals("/api/save-exists") && method.equals("GET")) {
+                send(exchange, 200, "text/plain; charset=UTF-8",
+                        saves.exists() ? "yes" : "no");
+                return;
+            }
             send(exchange, 404, "text/plain; charset=UTF-8", "没有这个地址: " + path);
         } catch (RuntimeException ex) {
             send(exchange, 500, "text/plain; charset=UTF-8", "服务器错误: " + ex.getMessage());
@@ -121,15 +138,44 @@ public final class WebServer {
 
     private void handleCommand(HttpExchange exchange) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        List<String> lines = session.execute(body);
+        List<String> lines = new ArrayList<>(session.execute(body));
+        for (Session.GoalState goal : session.drainNewlyCompletedGoals()) {
+            lines.add("[事件] 里程碑达成：" + goal.title());
+        }
+
+        // 自动存档：尽力而为，失败不打断游戏
+        try {
+            saves.save(session);
+        } catch (RuntimeException ignored) {
+            // 磁盘满/权限问题等：下一次手动保存再报
+        }
+
         send(exchange, 200, "text/plain; charset=UTF-8", String.join("\n", lines));
+    }
+
+    private void handleSave(HttpExchange exchange) throws IOException {
+        try {
+            saves.save(session);
+            send(exchange, 200, "text/plain; charset=UTF-8", "已保存");
+        } catch (SaveException ex) {
+            send(exchange, 400, "text/plain; charset=UTF-8", ex.getMessage());
+        }
+    }
+
+    private void handleLoad(HttpExchange exchange) throws IOException {
+        try {
+            saves.load(session);
+            send(exchange, 200, "text/plain; charset=UTF-8", "已读取存档");
+        } catch (SaveException ex) {
+            send(exchange, 400, "text/plain; charset=UTF-8", ex.getMessage());
+        }
     }
 
     /** 视窗数据：所在格、可视范围、可交互实体、持有物、命令表。只读快照。 */
     private void handleView(HttpExchange exchange) throws IOException {
         writeJson(exchange, Viewport.build(
                 session.world(), session.player(), session.commandDefs(),
-                session.statuses(), session.symbols()));
+                session.statuses(), session.symbols(), session.goalStates()));
     }
 
     /** 单格预览。查询串形如 {@code ?x=3&y=4}。 */

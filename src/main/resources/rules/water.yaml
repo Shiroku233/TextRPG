@@ -7,6 +7,11 @@
   action: wet_tick
   when: "prototypeOf(standingOn($target)) == 'terrain/water'"
   effects:
+    # 还在水里：潮湿续期，避免站久了潮湿到期后不再溺水
+    - op: STATUS_ADD
+      target: "= $target"
+      status: wet
+      duration: 600
     - op: STATUS_ADD
       target: "= $target"
       status: drowning
@@ -16,7 +21,8 @@
 
 - id: water.drown.tick
   action: drown_tick
-  when: "hasCap($target, 'LIVING') and hasAttr($target, 'dead') == false"
+  when: "hasCap($target, 'LIVING') and hasAttr($target, 'dead') == false
+         and prototypeOf(standingOn($target)) == 'terrain/water'"
   effects:
     - op: ATTR_ADD
       target: "= $target"
@@ -24,6 +30,16 @@
       value: "= 0.0 - 2.0"
     - op: NARRATE
       text: 呛了一口水
+
+# 离开水之后溺水不再扣血，下一跳把状态收掉
+- id: water.drown.leave
+  action: drown_tick
+  when: "hasAttr($target, 'drowning')
+         and prototypeOf(standingOn($target)) != 'terrain/water'"
+  effects:
+    - op: STATUS_REMOVE
+      target: "= $target"
+      status: drowning
 
 # 用瓶子接水：必须拿着瓶子，身边（含脚下）有水。
 - id: water.fill

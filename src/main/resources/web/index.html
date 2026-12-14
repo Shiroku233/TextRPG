@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TextRPG</title>
-    <link rel="stylesheet" href="/web/app.css?v=6">
+    <link rel="stylesheet" href="/web/app.css?v=8">
 </head>
 <body>
-<h1>TextRPG</h1>
+<h1 id="title">TextRPG</h1>
 
 <div id="app">
     <section id="left">
@@ -19,7 +19,7 @@
             <div id="preview-body"><span class="empty">点击一个格子</span></div>
         </div>
 
-        <div class="legend">相机跟着你走 · <b>3×3 内可交互</b>（右键走一步）· 9×9 内可查看 · 窗外是虚无</div>
+        <div class="legend">相机跟着你走 · <b>3×3 内可交互</b>（右键走一步）· 13×13 内可查看 · 窗外是虚无</div>
     </section>
 
     <section id="right">
@@ -52,8 +52,10 @@
         </div>
 
         <form id="form">
-            <input class="cmd" id="cmd" autocomplete="off" autofocus placeholder="look / attack 哥布林 / move 北">
+            <input class="cmd" id="cmd" autocomplete="off" autofocus placeholder="look / attack 匕首-哥布林 / move 北">
             <button class="main" type="submit">发送</button>
+            <button class="main" type="button" id="save">保存</button>
+            <button class="main" type="button" id="load">读取</button>
             <button class="main" type="button" id="reset">重置</button>
         </form>
     </section>
@@ -86,6 +88,16 @@
     <div id="bag-window"></div>
 </div>
 
-<script src="/web/app.js?v=6"></script>
+<button id="goals-open" class="side-tab" type="button">里程碑 <span id="goal-progress"></span></button>
+
+<div id="goals-drawer" class="drawer hidden">
+    <div class="drawer-head">
+        <span>里程碑</span>
+        <button class="mini" id="goals-close" type="button">关闭</button>
+    </div>
+    <div id="goal-list"></div>
+</div>
+
+<script src="/web/app.js?v=10"></script>
 </body>
 </html>

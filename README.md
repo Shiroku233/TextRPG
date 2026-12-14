@@ -4,7 +4,30 @@
 
 ## 怎么跑
 
-需要 JDK 21。用项目自带的 Maven Wrapper：
+### 发布版（推荐）
+
+需要 Java 21。先构建出可执行 jar：
+
+```powershell
+.\mvnw.cmd clean package
+```
+
+产物是 `target\TextRPG-0.1.0.jar`（已包含依赖）。分发时把 jar 和 `start.bat`、`start.sh`、`README.md` 放在同一个目录即可。运行：
+
+```powershell
+.\start.bat              # Windows；或直接双击
+sh start.sh             # Linux / macOS（需要时先 chmod +x start.sh）
+java -jar target\TextRPG-0.1.0.jar
+```
+
+- 默认端口 `8080`；未指定端口且 8080 被占用时会自动换一个空闲端口；
+- 启动后会自动打开浏览器（加 `-Dtextrpg.noBrowser=true` 或环境变量 `TEXTRPG_NO_BROWSER=1` 可关闭）；
+- 改端口：`java -jar target\TextRPG-0.1.0.jar 8081`，传 `0` 让系统分配；
+- 启动会打印 `TextRPG 0.1.0 web: http://localhost:...`。
+
+### 开发版
+
+用项目自带的 Maven Wrapper：
 
 ```powershell
 .\mvnw.cmd test        # 跑测试
@@ -16,14 +39,26 @@
 **网页版**：运行 `com.textrpg.web.WebMain`，控制台会打印地址：
 
 ```
-TextRPG web: http://localhost:8080
+TextRPG 0.1.0 web: http://localhost:8080
 ```
 
-浏览器打开即可。端口可以传参覆盖，传 `0` 让系统自动分配：
+## 存档
 
-```
-com.textrpg.web.WebMain 8081
-```
+存档位置是**用户目录**：
+
+- Windows：`%USERPROFILE%\.textrpg\saves\slot1.json`
+- Linux / macOS：`~/.textrpg/saves/slot1.json`
+
+这样从任何目录、双击 jar 启动都不会丢存档。首次启动时如果用户目录没有存档、而旧的 `saves/slot1.json` 存在，会自动复制迁移（旧文件保留）。
+可用 `-Dtextrpg.save=<路径>` 覆盖。
+
+网页界面的"保存 / 读取"按钮使用该文件；每次成功执行命令后也会自动保存。
+存档只保存世界运行时状态，模板与规则在读取时重新加载。
+
+## 里程碑
+
+网页右侧边缘有"里程碑"标签，点开是侧面抽屉，列出 6 个引导目标（身上有东西、生一堆火、钓到一条鱼、吃上烤鱼、砍倒一棵树、甩掉一只狼），
+达成后永久打勾并随存档保存。定义在 `src/main/resources/content/template/goals.yaml`。
 
 ## 现在能做什么
 
@@ -32,7 +67,7 @@ look                # 你在哪、附近有什么、身上有什么
 look 木棍           # 看某个东西的属性
 attack 哥布林       # 10 - max(0, 力量6 - 防御2) = 6
 take 匕首           # 先拿起来
-attack 匕首 哥布林   # 持械：基础伤害 + 锋利加成（会单独显示一行"锋利加成"）
+attack 匕首-哥布林   # 持械：基础伤害 + 锋利加成（会单独显示一行"锋利加成"）
 break 木棍          # 折断，产生"断木棍"，质量守恒
 ignite 木棍         # 点燃：挂上"燃烧"状态，600 秒后自动熄灭
 look 木棍           # 状态: 燃烧（还剩 9 分 55 秒）
@@ -45,7 +80,7 @@ rest                # 休息 1 分钟，回血有随机波动
 wait                # 等 1 分钟（推进时间）
 take 木棍           # 拿在身上（slot = hand）
 bag 木棍            # 直接从地上塞进背包（等于 take + stow）
-throw 石子 哥布林    # 投掷：伤害 = 质量 × 30，扔完落在目标脚下
+throw 石子-哥布林    # 投掷：伤害 = 质量 × 30，扔完落在目标脚下
 stow 木棍           # 收进背包（slot = bag）
 hold 木棍           # 从背包拿到手上
 drop 木棍           # 放回脚下那一格
@@ -65,7 +100,7 @@ rename 木棍 老伙计   # 改名，id 后缀保留
 仓房里放着一个木箱，箱子里有两个苹果；南边树下也掉了一个。
 
 **两扇门是配对的**：`enter 小屋的门` 会把你送到仓房的门那格。
-**墙上能挂东西、树冠能放东西**：`place 木棍 墙`。AI 不会主动走进水里。
+**墙上能挂东西、树冠能放东西**：`place 木棍-墙`。AI 不会主动走进水里。
 
 地图上有几件能玩的东西：`木棍`（可折可烧）、`匕首`（锋利加成，折断变断匕首）、
 `铁剑`（断成无刃铁剑 + 断刃）、`石子`（能扔，伤害 3）、`石头`（太重，扔不动）、
@@ -85,7 +120,7 @@ rename 木棍 老伙计   # 改名，id 后缀保留
 行动队列在时间推进时按 `next_at` 排序，NPC 的意图来自 `content/ai.yaml`，
 效果和玩家共用同一批规则。
 
-**死亡**：血量归零会被标记为尸体（改名为 `哥布林-尸体#4`），
+**死亡**：血量归零会被标记为尸体（改名为 `哥布林（尸体）#4`），
 挂上 `corpse` 状态，3600 秒后湮灭。尸体不再行动、不再被瞄准、也不再挨打。
 玩家倒下后会在重生石旁复活，回满血。
 

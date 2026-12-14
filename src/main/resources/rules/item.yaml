@@ -135,7 +135,8 @@
   when: "attr($target, 'breakable', false) == true
          and hasAttr($target, 'break_into')
          and ((distance($actor, $target) >= 0
-               and distance($actor, $target) <= 1)
+               and distance($actor, $target) <= 1
+               and onGround($target))
               or contains($actor, $target))"
   effects:
     - op: ENT_CREATE
@@ -161,7 +162,8 @@
   when: "attr($target, 'breakable', false) == true
          and hasAttr($target, 'break_to_name')
          and ((distance($actor, $target) >= 0
-               and distance($actor, $target) <= 1)
+               and distance($actor, $target) <= 1
+               and onGround($target))
               or contains($actor, $target))"
   effects:
     - op: SET_NAME
@@ -221,7 +223,10 @@
   when: "hasAttr($item, 'burning')
          and hasAttr($target, 'hp')
          and hasAttr($target, 'dead') == false
-         and distance($actor, $target) >= 0 and distance($actor, $target) <= 3"
+         and inSlot($target, '树洞') == false
+         and inSlot($actor, '树洞') == false
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 3
+         and cellX($target) >= 0"
   effects:
     - op: STATUS_ADD
       target: "= $target"
@@ -239,8 +244,11 @@
 - id: item.smash
   action: smash
   when: "hasCap($target, 'FRAGILE')
-         and distance($actor, $target) >= 0
-         and distance($actor, $target) <= 1"
+         and attr($target, 'broken', false) == false
+         and ((distance($actor, $target) >= 0
+               and distance($actor, $target) <= 1
+               and onGround($target))
+              or contains($actor, $target))"
   effects:
     - op: NARRATE
       text: 瓶子碎了
@@ -276,6 +284,17 @@
       target: "= $target"
     - op: NARRATE
       text: 吃掉了
+
+# 吃完烤鱼：在吃的人身上留一个里程碑标记
+- id: item.eat.cooked_fish
+  action: eat
+  when: "prototypeOf($target) == 'item/cooked_fish'
+         and (contains($actor, $target) or contains(containerOf($actor), $target))"
+  effects:
+    - op: MODIFY_ATTR
+      target: "= $actor"
+      key: ate_cooked_fish
+      value: true
 
 # 采集：凭空造一个东西并放在脚下。
 # at 指定空间、x/y 指定格子 —— 这是 ENT_CREATE 没有来源实体时的用法。

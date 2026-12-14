@@ -55,6 +55,8 @@ class ViewportTest {
 
         Map<?, ?> player = (Map<?, ?>) view.get("player");
         assertEquals(20.0, ((Number) player.get("hp")).doubleValue(), 1e-9);
+        assertEquals(20.0, ((Number) player.get("hpMax")).doubleValue(), 1e-9,
+                "玩家面板的上限要读 max_hp，血条才不会永远满格");
 
         List<Map<String, Object>> statuses = (List<Map<String, Object>>) player.get("statuses");
         assertTrue(statuses.stream().anyMatch(s -> "潮湿".equals(s.get("label"))),
@@ -129,7 +131,7 @@ class ViewportTest {
 
         List<Map<String, Object>> commands = list(view, "commands");
 
-        assertTrue(commands.stream().anyMatch(c -> "attack [物品] <目标>".equals(c.get("usage"))),
+        assertTrue(commands.stream().anyMatch(c -> "attack [物品-]<目标>".equals(c.get("usage"))),
                 commands.toString());
         assertTrue(commands.stream().anyMatch(c -> "attack".equals(c.get("key"))
                         && "攻击".equals(c.get("label"))),

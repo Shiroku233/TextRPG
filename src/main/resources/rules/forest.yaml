@@ -16,6 +16,7 @@
   action: chop
   when: "hasCap($item, 'AXE')
          and hasAttr($target, 'chop_hp')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')
          and roll() < 0.6"
   effects:
@@ -30,6 +31,7 @@
   action: chop
   when: "hasCap($item, 'AXE')
          and hasAttr($target, 'chop_hp')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')
          and roll() < 0.3"
   effects:
@@ -47,6 +49,7 @@
   exclusive: true
   when: "hasCap($item, 'AXE')
          and hasAttr($target, 'chop_hp')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')"
   effects:
     - op: ENT_CREATE
@@ -72,6 +75,7 @@
   action: chop
   when: "hasCap($item, 'AXE')
          and hasAttr($target, 'chop_hp')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) > capParam($item, 'AXE', 'power')"
   effects:
     - op: ATTR_ADD
@@ -81,11 +85,21 @@
     - op: NARRATE
       text: 你在树干上砍出一道口子
 
+# 目标不是树：别把"没带斧子"和"砍错东西"混成一句
+- id: forest.chop.notatree
+  action: chop
+  when: "hasAttr($target, 'chop_hp') == false"
+  effects:
+    - op: NARRATE
+      text: 目标不是树
+
 # 没有斧力的工具：给一句人话
 - id: forest.chop.refuse
   action: chop
   exclusive: true
-  when: "hasCap($item, 'AXE') == false"
+  when: "hasCap($item, 'AXE') == false
+         and hasAttr($target, 'chop_hp')
+         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1"
   effects:
     - op: NARRATE
       text: 你需要一把有斧力的工具
