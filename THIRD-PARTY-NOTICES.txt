@@ -1,0 +1,21 @@
+Third-party notices
+===================
+
+TextRPG bundles the following third-party libraries in TextRPG-0.1.0.jar:
+
+- Jackson
+  modules: jackson-annotations, jackson-core, jackson-databind, jackson-dataformat-yaml
+  license: Apache License 2.0
+  project: https://github.com/FasterXML/jackson
+
+- SnakeYAML
+  license: Apache License 2.0
+  project: https://bitbucket.org/snakeyaml/snakeyaml
+
+The Apache License 2.0 text is included in the bundled jar under
+META-INF/LICENSE, and upstream notices under META-INF/NOTICE where provided.
+The license is also available at:
+
+  https://www.apache.org/licenses/LICENSE-2.0
+
+TextRPG itself is licensed under the MIT License; see LICENSE.

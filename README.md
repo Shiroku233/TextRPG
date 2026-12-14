@@ -12,7 +12,7 @@
 .\mvnw.cmd clean package
 ```
 
-产物是 `target\TextRPG-0.1.0.jar`（已包含全部依赖）。分发时把 jar 和 `start.bat`、`start.sh`、`README.md` 放在同一个目录即可。
+产物是 `target\TextRPG-0.1.0.jar`（已包含全部依赖）。分发时把 jar 和 `start.bat`、`start.sh`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt` 放在同一个目录即可。
 
 ```powershell
 .\start.bat              # Windows；或直接双击
@@ -69,7 +69,7 @@ java -jar target\TextRPG-0.1.0.jar
 6. 甩掉一只狼
 
 达成后永久打勾（记在角色身上，随存档保存），并在命令结果里显示 `[事件] 里程碑达成：标题`。
-定义在 `src/main/resources/content/template/goals.yaml`，详见 [wiki 14](docs/wiki/14-里程碑.md)。
+定义在 `src/main/resources/content/template/goals.yaml`。
 
 ## 现在能做什么
 
@@ -113,8 +113,7 @@ fill 玻璃瓶              # 水边接水；瓶子 water=true
 ```
 
 - `inspect`：不限距离的查看，**需要开发者模式**（见下）；
-- 完整命令、物品、状态、AI、玩法路线见 [docs/wiki/13-完整玩法手册.md](docs/wiki/13-完整玩法手册.md)；
-- 命令耗时、失败是否耗时、移动预约规则见手册第 2 节。
+- 游戏内右侧的"命令图鉴"列出全部玩家命令；上面只是常用命令的速览。
 
 ### 世界与内容
 
@@ -151,8 +150,7 @@ fill 玻璃瓶              # 水边接水；瓶子 water=true
 - 普通 AI 平时乱走；看到不同阵营的生物会逃跑或贴身攻击；追击和绕障只有狼会做；
 - 狼：生命 8、速度 4 秒一格、气味范围 10；
 - 普通 → 闻到气味 → 狩猎（锁定猎物，300 秒）→ 目标死亡/躲藏/追不到 → 警惕（300 秒，锚点 11×11）→ 猎物重新出现 → 重新狩猎；到期回普通；
-- 老树 (36,9) 是唯一树洞：`enter 老树` 躲藏，树洞一次只能待一个人；狼看不到树洞里的你；
-- 详细状态机见 [docs/wiki/11-气味与狼群.md](docs/wiki/11-气味与狼群.md)。
+- 老树 (36,9) 是唯一树洞：`enter 老树` 躲藏，树洞一次只能待一个人；狼看不到树洞里的你。
 
 ## 目录
 
@@ -198,18 +196,12 @@ src/main/resources/
 - **加里程碑**：`content/template/goals.yaml`；
 - **加表达式函数**：`core/expr/BuiltinFunctions.java`。
 
-规则语言见 `docs/09-规则语言规范.md`；改完重启进程（规则/模板在启动时加载）。
+改完重启进程（规则/模板在启动时加载）。
 
 ## 文档
 
-`docs/` 是单独的文档仓库（不随主仓库推送）：
-
-- 玩家 wiki：`docs/wiki/01`–`15`，从 `docs/wiki/README.md` 开始；
-  - [13 完整玩法手册](docs/wiki/13-完整玩法手册.md)
-  - [14 里程碑](docs/wiki/14-里程碑.md)
-  - [15 启动与存档位置](docs/wiki/15-启动与存档位置.md)
-- 开发文档：`docs/09-规则语言规范.md`、`docs/12-内容作者指南.md`、`docs/14-代码地图.md` 等；
-- 历史设计与问题清单在 `docs/01`–`08`、`10`、`11`。
+开发设计文档和玩家 wiki 在本地独立的文档仓库中维护，**不在本仓库内，也不随 Release 发布**。
+本 README 已覆盖启动、操作、存档、里程碑、开发者模式和当前边界；仓库里的 `docs/` 目录不会被提交。
 
 ## 当前边界
 
@@ -218,6 +210,10 @@ src/main/resources/
 - 没有对话、任务系统、交易、金钱、声望、阵营外交；
 - 没有天气、昼夜、季节、光照、声音、墙体遮挡；
 - 没有尸体搜刮和战利品掉落；
-- 狼/火/水/物品的若干实现细节见 [wiki 13 附录 B](docs/wiki/13-完整玩法手册.md)；
 - `inspect` 需要开发者模式 `dev`；
-- `docs/` 不在主仓库内，是本地的独立文档仓库。
+- 开发设计文档和玩家 wiki 不在本仓库内。
+
+## 许可
+
+- 本项目的代码和文档（本仓库内）采用 **MIT License**，见 [LICENSE](LICENSE)；
+- `TextRPG-0.1.0.jar` 内打包了 Jackson 和 SnakeYAML，它们采用 Apache License 2.0；详见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
