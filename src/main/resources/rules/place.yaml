@@ -37,7 +37,7 @@
   action: place
   when: "hasAttr($item, 'mass')
          and hasAttr($target, 'item_slot')
-         and contains($actor, $item)
+         and inHand($actor, $item)
          and distance($actor, $target) >= 0
          and distance($actor, $target) <= 1"
   effects:

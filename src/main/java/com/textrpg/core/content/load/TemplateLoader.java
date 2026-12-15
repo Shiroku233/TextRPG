@@ -5,6 +5,7 @@ import com.textrpg.core.content.catalog.AiCatalog;
 import com.textrpg.core.content.catalog.CapabilityCatalog;
 import com.textrpg.core.content.catalog.GoalCatalog;
 import com.textrpg.core.content.catalog.LabelCatalog;
+import com.textrpg.core.content.catalog.LootCatalog;
 import com.textrpg.core.content.catalog.PrototypeCatalog;
 import com.textrpg.core.content.catalog.StatusCatalog;
 import com.textrpg.core.content.catalog.SymbolCatalog;
@@ -38,15 +39,19 @@ public final class TemplateLoader {
      */
     public static Templates load(String dir) {
         String base = dir.endsWith("/") ? dir : dir + "/";
+        PrototypeCatalog prototypes = PrototypeCatalog.load(base + "prototypes.yaml");
+        LootCatalog loot = LootCatalog.load(base + "loot.yaml");
+        loot.validate(prototypes);
         return new Templates(
-                PrototypeCatalog.load(base + "prototypes.yaml"),
+                prototypes,
                 ActionCatalog.load(base + "actions.yaml"),
                 StatusCatalog.load(base + "statuses.yaml"),
                 LabelCatalog.load(base + "labels.yaml"),
                 SymbolCatalog.load(base + "symbols.yaml"),
                 AiCatalog.load(base + "ai.yaml"),
                 CapabilityCatalog.load(base + "capabilities.yaml"),
-                GoalCatalog.load(base + "goals.yaml"));
+                GoalCatalog.load(base + "goals.yaml"),
+                loot);
     }
 
     public static Templates load() {
@@ -63,7 +68,8 @@ public final class TemplateLoader {
                             SymbolCatalog symbols,
                             AiCatalog ai,
                             List<CapabilityDef> capabilities,
-                            GoalCatalog goals) {
+                            GoalCatalog goals,
+                            LootCatalog loot) {
 
         public Templates {
             capabilities = List.copyOf(capabilities);

@@ -11,7 +11,7 @@
 - id: first_item
   title: 身上有东西
   hint: 走到物品旁边，用 take 或 bag 拿一件（比如木棍）
-  when: "countSlot($actor, 'hand') > 0 or contentsMass(containerOf($actor)) > 0"
+  when: "contentsCount(handOf($actor)) > 0 or contentsMass(containerOf($actor)) > 0"
 
 - id: make_fire
   title: 生一堆火

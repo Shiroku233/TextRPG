@@ -299,6 +299,7 @@ async function loadCell(x, y) {
         const buttons = [miniButton('查看', 'look ' + entity.name)];
         const near = entity.distance >= 0 && entity.distance <= 1;
         if (near && entity.kind === 'item') buttons.push(miniButton('拿', 'take ' + entity.name));
+        if (near && entity.lootable) buttons.push(miniButton('搜刮', 'loot ' + entity.name));
         if (near && entity.kind === 'creature' && !entity.summary.includes('已倒下')) {
             buttons.push(miniButton('打', 'attack ' + entity.name));
         }
@@ -315,11 +316,13 @@ function renderInventory() {
 
     if (hand.length === 0) handList.appendChild(el('span', 'empty', '空手'));
     for (const item of hand) {
-        handList.appendChild(entityRow(item, [
+        const buttons = [
             miniButton('查看', 'look ' + item.name),
             miniButton('收进背包', 'stow ' + item.name),
             miniButton('放下', 'drop ' + item.name)
-        ]));
+        ];
+        if (item.equippable) buttons.push(miniButton('装备', 'equip ' + item.name));
+        handList.appendChild(entityRow(item, buttons));
     }
 
     if (bag.length === 0) bagList.appendChild(el('span', 'empty', '背包是空的'));

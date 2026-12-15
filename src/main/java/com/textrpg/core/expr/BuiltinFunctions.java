@@ -4,6 +4,7 @@ import com.textrpg.core.model.capability.Capability;
 import com.textrpg.core.model.capability.CapabilitySet;
 import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
+import com.textrpg.core.model.world.Containers;
 import com.textrpg.core.model.world.World;
 
 import java.util.ArrayDeque;
@@ -40,8 +41,14 @@ import java.util.Set;
  *   <li>{@code distance(a, b)} —— 切比雪夫距离；不可比时为 -1</li>
  *   <li>{@code samePlace(a, b)} —— 是否处在同一个空间</li>
  *   <li>{@code contains(a, b)} —— b 是否直接被 a 装着</li>
- *   <li>{@code containerOf(e)} —— e 随身的容器（背包）；没有则 null</li>
- *   <li>{@code contentsMass(e)} —— e 里面东西的总质量</li>
+ *   <li>{@code containerOf(e)} —— e 已装备的背包容器；没有则 null</li>
+ *   <li>{@code handOf(e)} —— e 的手部容器；旧模型下退回 e 自己</li>
+ *   <li>{@code inHand(actor, item)} —— item 是否正拿在 actor 手上</li>
+ *   <li>{@code canAccess(actor, target)} —— actor 能否访问 target（不越过别的活物）</li>
+ *   <li>{@code canFit(container, item)} —— item 能否放进 container（容量与防环）</li>
+ *   <li>{@code contentsMass(e)} —— e 里面所有后代的总质量（递归）</li>
+ *   <li>{@code contentsCount(e)} —— e 的直接内容物件数</li>
+ *   <li>{@code equippedCount(e, slot)} —— e 在某个装备位上装备了几件</li>
  *   <li>{@code canWalk(space, x, y)} —— 这一格能不能站人（边界 + 地形）</li>
  *   <li>{@code terrainAt(space, x, y)} —— 这一格的地形实体；普通地面为 null</li>
  *   <li>{@code slotOf(terrain, name)} —— 地形的槽（按需创建）</li>
@@ -113,7 +120,13 @@ public final class BuiltinFunctions {
             case "reach" -> reach(name, args, ctx);
             case "heatNear" -> heatNear(name, args, ctx);
             case "containerOf" -> containerOf(name, args, ctx);
+            case "handOf" -> handOf(name, args, ctx);
+            case "inHand" -> inHand(name, args, ctx);
+            case "canAccess" -> canAccess(name, args, ctx);
+            case "canFit" -> canFit(name, args, ctx);
             case "contentsMass" -> contentsMass(name, args, ctx);
+            case "contentsCount" -> contentsCount(name, args, ctx);
+            case "equippedCount" -> equippedCount(name, args, ctx);
             case "canWalk" -> canWalk(name, args, ctx);
             case "terrainAt" -> terrainAt(name, args, ctx);
             case "slotOf" -> slotOf(name, args, ctx);
@@ -240,12 +253,47 @@ public final class BuiltinFunctions {
     private static Object containerOf(String name, List<Object> args, EvalContext ctx) {
         arity(name, args, 1, 1);
         Entity entity = Values.entity(args.get(0), name);
-        if (entity == null) return null;
+        return Containers.equippedContainerOf(ctx.world(), entity);
+    }
 
-        for (Entity carried : ctx.world().contents(entity)) {
-            if (truthy(carried.attr("container"))) return carried;
-        }
-        return null;
+    private static Object handOf(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        Entity entity = Values.entity(args.get(0), name);
+        return (entity == null) ? null : Containers.handOf(ctx.world(), entity);
+    }
+
+    private static Object inHand(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity actor = Values.entity(args.get(0), name);
+        Entity item = Values.entity(args.get(1), name);
+        return Containers.inHand(ctx.world(), actor, item);
+    }
+
+    private static Object canAccess(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity actor = Values.entity(args.get(0), name);
+        Entity target = Values.entity(args.get(1), name);
+        return Containers.canAccess(ctx.world(), actor, target);
+    }
+
+    private static Object canFit(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity container = Values.entity(args.get(0), name);
+        Entity item = Values.entity(args.get(1), name);
+        return Containers.canFit(ctx.world(), container, item);
+    }
+
+    private static Object contentsCount(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        Entity container = Values.entity(args.get(0), name);
+        return (double) Containers.contentsCount(ctx.world(), container);
+    }
+
+    private static Object equippedCount(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 2, 2);
+        Entity owner = Values.entity(args.get(0), name);
+        String slot = Values.str(args.get(1), name);
+        return (double) Containers.equippedCount(ctx.world(), owner, slot);
     }
 
     /** {@code canWalk(space, x, y)}：这一格能不能站人（边界 + 地形）。 */
@@ -305,13 +353,7 @@ public final class BuiltinFunctions {
     private static Object contentsMass(String name, List<Object> args, EvalContext ctx) {
         arity(name, args, 1, 1);
         Entity entity = Values.entity(args.get(0), name);
-        if (entity == null) return 0.0;
-
-        double total = 0.0;
-        for (Entity inner : ctx.world().contents(entity)) {
-            total += Math.max(0.0, inner.attr("mass", 0.0));
-        }
-        return total;
+        return Containers.contentsMass(ctx.world(), entity);
     }
 
     /**
@@ -388,18 +430,7 @@ public final class BuiltinFunctions {
         arity(name, args, 2, 2);
         Entity e = Values.entity(args.get(0), name);
         Entity other = Values.entity(args.get(1), name);
-        if (e == null || other == null) return Boolean.FALSE;
-        if (e.id() == other.id()) return Boolean.TRUE;
-
-        double distance = ctx.world().distance(e, other);
-        if (distance >= 0 && distance <= 1) return Boolean.TRUE;
-
-        Entity current = ctx.world().parentOf(other).orElse(null);
-        while (current != null) {
-            if (current.id() == e.id()) return Boolean.TRUE;
-            current = ctx.world().parentOf(current).orElse(null);
-        }
-        return Boolean.FALSE;
+        return Containers.reach(ctx.world(), e, other);
     }
 
     /**

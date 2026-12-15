@@ -18,7 +18,7 @@
          and ((distance($actor, $target) >= 0 
               and distance($actor, $target) <= 1
               and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: NARRATE
       text: 点着了
@@ -80,7 +80,7 @@
          and ((distance($actor, $target) >= 0 
               and distance($actor, $target) <= 1
               and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: STATUS_REMOVE
       target: "= $target"
@@ -97,7 +97,7 @@
          and ((distance($actor, $target) >= 0 
               and distance($actor, $target) <= 1
               and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: SET_NAME
       target: "= $target"

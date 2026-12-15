@@ -1,0 +1,72 @@
+# 装备：把手上的可装备物品挂到装备位，或卸回手上。
+#
+# 装备是独立于容器的挂载关系：物品成为携带者的直接子实体并带 equipped 标记。
+# 装备后的背包仍然是容器，但只对装备者本人开放；其他人不能搜刮/拿取。
+# 死亡时装备物品整件掉落到死亡格（见 Session 的死亡结算）。
+
+- id: item.equip
+  action: equip
+  when: "attr($target, 'equippable', false) == true
+         and attr($target, 'equipped', false) == false
+         and inHand($actor, $target)
+         and equippedCount($actor, attr($target, 'equip_slot', 'back')) < 1"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= $actor"
+    - op: MODIFY_ATTR
+      target: "= $target"
+      key: equipped
+      value: true
+    - op: NARRATE
+      text: 装备好了
+
+- id: item.equip.full
+  action: equip
+  when: "attr($target, 'equippable', false) == true
+         and attr($target, 'equipped', false) == false
+         and inHand($actor, $target)
+         and equippedCount($actor, attr($target, 'equip_slot', 'back')) >= 1"
+  effects:
+    - op: NARRATE
+      text: 那个位置已经装备了东西
+
+- id: item.equip.notheld
+  action: equip
+  when: "attr($target, 'equippable', false) == true
+         and attr($target, 'equipped', false) == false
+         and inHand($actor, $target) == false"
+  effects:
+    - op: NARRATE
+      text: 要拿在手上才能装备
+
+- id: item.equip.unequippable
+  action: equip
+  when: "attr($target, 'equippable', false) == false"
+  effects:
+    - op: NARRATE
+      text: 这东西不能装备
+
+- id: item.unequip
+  action: unequip
+  when: "contains($actor, $target)
+         and attr($target, 'equipped', false) == true
+         and canFit(handOf($actor), $target)"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= handOf($actor)"
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: equipped
+    - op: NARRATE
+      text: 取下了
+
+- id: item.unequip.full
+  action: unequip
+  when: "contains($actor, $target)
+         and attr($target, 'equipped', false) == true
+         and canFit(handOf($actor), $target) == false"
+  effects:
+    - op: NARRATE
+      text: 手上拿不下了

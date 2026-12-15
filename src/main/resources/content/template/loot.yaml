@@ -1,0 +1,26 @@
+# 战利品表：生物死亡后，在尸体容器内部按条目逐个生成。
+#
+# 字段：
+#   id        被原型/实例的 loot_table 引用
+#   entries   条目列表，按书写顺序掷点
+#     item    物品原型
+#     name    生成实体的显示名
+#     chance  出现概率（0..1），缺省 1（必掉）
+#     min/max 命中后生成的数量区间，缺省 1
+#     attrs   可选的实例属性覆盖
+#
+# 第一版只支持独立概率条目；没有权重池、条件掉落、嵌套表。
+# 掷点使用独立的掉落随机流，结果在死亡时写入尸体并随存档保存。
+
+- id: animal
+  entries:
+    - item: item/raw_meat
+      name: 生肉
+      chance: 1.0
+      min: 1
+      max: 1
+    - item: item/pelt
+      name: 皮毛
+      chance: 0.3
+      min: 1
+      max: 1

@@ -17,7 +17,16 @@ public record SaveGame(int schemaVersion,
                        Map<Integer, Long> aiNextAt,
                        List<SavedEntity> entities,
                        List<SavedLink> parents,
-                       List<SavedCell> cells) {
+                       List<SavedCell> cells,
+                       long worldSeed) {
+
+    /** 兼容旧构造：没有世界种子的存档（schema v1）。 */
+    public SaveGame(int schemaVersion, String gameVersion, long time, int playerId,
+                    int nextId, int nextTerrainId, Map<Integer, Long> aiNextAt,
+                    List<SavedEntity> entities, List<SavedLink> parents, List<SavedCell> cells) {
+        this(schemaVersion, gameVersion, time, playerId, nextId, nextTerrainId,
+                aiNextAt, entities, parents, cells, 0L);
+    }
 
     /** 一个实体的全部持久状态。attrs 里的数值由读档方归一化为 Double。 */
     public record SavedEntity(int id, String prototype, String name, Map<String, Object> attrs) {}

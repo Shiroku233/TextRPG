@@ -2,6 +2,7 @@ package com.textrpg.app;
 
 import com.textrpg.core.engine.AiDirector;
 import com.textrpg.console.ConsoleGame;
+import com.textrpg.core.model.world.Containers;
 import com.textrpg.core.model.world.World;
 import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Change;
@@ -11,9 +12,11 @@ import com.textrpg.core.content.catalog.ActionCatalog;
 import com.textrpg.core.model.action.ActionDef;
 import com.textrpg.core.content.catalog.AiCatalog;
 import com.textrpg.core.content.catalog.GoalCatalog;
+import com.textrpg.core.content.catalog.LootCatalog;
 import com.textrpg.core.expr.EvalContext;
 import com.textrpg.core.expr.ExprEvaluator;
 import com.textrpg.core.model.capability.CapabilitySet;
+import com.textrpg.core.content.load.BodyContainers;
 import com.textrpg.core.content.load.InstanceLoader;
 import com.textrpg.core.model.action.ItemMode;
 import com.textrpg.core.content.catalog.LabelCatalog;
@@ -81,6 +84,7 @@ public final class Session {
     private final AiCatalog ai;
     private final List<CapabilityDef> capabilities;
     private final GoalCatalog goals;
+    private final LootCatalog loot;
     private final ChangeRenderer renderer;
     private final ExprEvaluator goalEvaluator = new ExprEvaluator();
     private final Random goalRandom = new Random(0);
@@ -92,6 +96,8 @@ public final class Session {
     private Entity player;
     private RuleEngine engine;
     private Applicator applicator;
+    /** 掉落随机流的根种子；随存档保存。 */
+    private long worldSeed;
 
     /** 玩家"正在路上"的移动：到 arriveAt 才真正落位。 */
     private PendingMove pendingMove;
@@ -103,6 +109,11 @@ public final class Session {
      *                  单元测试默认关（只关心自己触发的那一步），游戏入口传 true。
      */
     public Session(boolean aiEnabled) {
+        this(aiEnabled, new Random().nextLong());
+    }
+
+    /** 固定世界种子，供测试与可复现回放使用。 */
+    public Session(boolean aiEnabled, long worldSeed) {
         // 模板只在这里读一次：Session 是模板的唯一入口。
         TemplateLoader.Templates templates = TemplateLoader.load();
         this.actions = templates.actions();
@@ -113,6 +124,8 @@ public final class Session {
         this.ai = templates.ai();
         this.capabilities = templates.capabilities();
         this.goals = templates.goals();
+        this.loot = templates.loot();
+        this.worldSeed = worldSeed;
 
         this.renderer = new ChangeRenderer(this.labels);
         this.director = aiEnabled
@@ -124,6 +137,10 @@ public final class Session {
     /** 默认不带 AI。 */
     public Session() {
         this(false);
+    }
+
+    public long worldSeed() {
+        return worldSeed;
     }
 
     // ---------------- 里程碑 ----------------
@@ -194,7 +211,7 @@ public final class Session {
 
         return new SaveGame(SaveService.SCHEMA_VERSION, SaveService.GAME_VERSION,
                 world.now(), player.id(), world.nextId(), world.nextTerrainId(),
-                nextAt, entities, parents, cells);
+                nextAt, entities, parents, cells, worldSeed);
     }
 
     /** 用存档替换当前世界。任何校验失败都在替换字段之前抛出。 */
@@ -226,6 +243,13 @@ public final class Session {
             Entity e = fresh.restoreEntity(saved.id(), migrateLegacyName(saved.name()), saved.prototype());
             if (saved.attrs() != null) {
                 for (Map.Entry<String, Object> entry : saved.attrs().entrySet()) {
+                    e.setAttr(entry.getKey(), normalizeAttr(entry.getValue()));
+                }
+            }
+            // 模板新增的属性（如 body_container / loot_table / equippable）对旧存档补默认值；
+            // 存档里已有的值永远优先。
+            for (Map.Entry<String, Object> entry : prototypes.defaults(saved.prototype()).entrySet()) {
+                if (!e.hasAttr(entry.getKey())) {
                     e.setAttr(entry.getKey(), normalizeAttr(entry.getValue()));
                 }
             }
@@ -267,6 +291,17 @@ public final class Session {
                 .orElseThrow(() -> new SaveException(
                         "存档损坏：找不到玩家实体 " + save.playerId()));
 
+        // 旧存档（schema v1）没有本体容器、装备标记和尸体容器。
+        // 先补本体容器，再把旧的 slot: hand / worn 语义搬进新模型。
+        try {
+            for (Entity entity : new ArrayList<>(fresh.getAllEntity())) {
+                BodyContainers.ensure(fresh, entity, prototypes);
+            }
+        } catch (IllegalArgumentException ex) {
+            throw new SaveException("存档内容与当前本体容器原型不兼容: " + ex.getMessage(), ex);
+        }
+        migrateLegacyContainers(fresh);
+
         List<Rule> rules = RuleLoader.loadSet(RULES_RESOURCE);
         actions.requireKnown(rules.stream().map(Rule::action).distinct().toList());
 
@@ -278,6 +313,7 @@ public final class Session {
         this.player = freshPlayer;
         this.engine = freshEngine;
         this.applicator = freshApplicator;
+        this.worldSeed = save.worldSeed();
         this.pendingMove = null;
 
         if (director != null) {
@@ -291,6 +327,52 @@ public final class Session {
         // 但不把"读档时的补算"当成新达成来提示。
         updateGoals();
         newlyCompleted.clear();
+    }
+
+    /**
+     * 旧档语义迁移：
+     * <ul>
+     *   <li>直接挂在生物身上的 {@code slot: hand} 物品移入手部容器；</li>
+     *   <li>{@code slot: worn} 的容器转为已装备（equipped: true）；</li>
+     *   <li>没有容器标记的旧尸体补成可搜刮尸体容器。</li>
+     * </ul>
+     * 对已经是新格式的存档，这些操作是幂等的。
+     */
+    private void migrateLegacyContainers(World world) {
+        for (Entity entity : new ArrayList<>(world.getAllEntity())) {
+            Object slotAttr = entity.attr("slot");
+            if ("hand".equals(slotAttr)) {
+                Entity parent = world.parentOf(entity).orElse(null);
+                if (parent != null) {
+                    Entity hand = Containers.handOf(world, parent);
+                    if (hand != null && hand.id() != parent.id()) {
+                        world.move(entity, hand);
+                    } else if (hand != null) {
+                        // 没有本体容器的旧夹具/旧世界：保持直接挂在生物身上，
+                        // Containers.inHand 的兼容分支会把它视为手持。
+                    }
+                }
+                world.removeEntityAttr(entity, "slot");
+            } else if ("worn".equals(slotAttr) && Containers.isContainer(entity)) {
+                world.setEntityAttr(entity, "equipped", true);
+                world.removeEntityAttr(entity, "slot");
+            }
+        }
+
+        for (Entity entity : world.getAllEntity()) {
+            if (!entity.hasAttr("dead") || !entity.hasAttr("hp")) continue;
+            if (!Containers.isContainer(entity)) {
+                world.setEntityAttr(entity, "container", true);
+            }
+            world.setEntityAttr(entity, "lootable", true);
+            if (!entity.hasAttr("capacity")) {
+                world.setEntityAttr(entity,
+                        "capacity", entity.attr("corpse_capacity", 10.0));
+            }
+            if (!entity.hasAttr("capacity_mode")) {
+                world.setEntityAttr(entity, "capacity_mode", "mass");
+            }
+        }
     }
 
     /** JSON 里的数字一律是 Number，读档时统一回 Double。 */
@@ -504,6 +586,12 @@ public final class Session {
             }
         }
 
+        // 搜刮是引擎层的便利动作：它需要遍历容器的直接内容物，
+        // 规则表达式没有循环，所以在这里组合 take / bag 的既有规则完成。
+        if ("loot".equals(def.key())) {
+            return withTime(new ArrayList<>(lootContainer(target)), def);
+        }
+
         Intent intent = new Intent(player, item, def.key(), target);
         return withTime(runIntent(intent, true), def);
     }
@@ -690,8 +778,14 @@ public final class Session {
             Entity entity = expired.entity();
             String name = entity.name();
 
-            if (statuses.destroysOnExpire(expired.status())) {
-                // 尸体到期：整个实体消失，而不是只去掉标记
+            if (statuses.spillsOnExpire(expired.status())) {
+                // 尸体化作尘土：直接内容物掉到地面，内层容器保持原样；
+                // 本体容器（手/嘴）随尸体一起消失。
+                if (spillAndDestroy(entity)) {
+                    lines.add(TAG_EVENT + " " + name + " 里的东西落在了地上");
+                }
+            } else if (statuses.destroysOnExpire(expired.status())) {
+                // 气味等实体：整个实体连同内容物消失
                 destroyWithContents(entity);
             } else {
                 applicator.apply(List.of(
@@ -769,6 +863,32 @@ public final class Session {
             destroyWithContents(child);
         }
         applicator.apply(List.of(new Change.Destroy(entity)));
+    }
+
+    /**
+     * 尸体到期：直接内容物落到尸体所在的地面（嵌套容器保持完整），
+     * 本体容器随尸体一起销毁。返回是否真的有东西落地。
+     */
+    private boolean spillAndDestroy(Entity corpse) {
+        Entity space = world.locationOf(corpse).orElse(null);
+        Cell cell = world.cellOf(corpse).orElse(null);
+        boolean canSpill = space != null && (!world.hasGrid(space) || cell != null);
+        boolean spilled = false;
+
+        for (Entity child : new ArrayList<>(world.contents(corpse))) {
+            if (Containers.isIntrinsic(child)) {
+                // 本体容器不是战利品；清空后随尸体销毁（正常情况下它早已为空）。
+                destroyWithContents(child);
+            } else if (canSpill) {
+                applicator.apply(List.of(new Change.Move(child, space, cell)));
+                spilled = true;
+            } else {
+                // 无法确定落点的极端情况：维持旧的"随尸体消失"行为，避免留下孤儿。
+                destroyWithContents(child);
+            }
+        }
+        applicator.apply(List.of(new Change.Destroy(corpse)));
+        return spilled;
     }
 
     /**
@@ -859,20 +979,111 @@ public final class Session {
                     new Change.RemoveAttr(entity, "alert_x"),
                     new Change.RemoveAttr(entity, "alert_y")));
 
+            boolean dropped = dropCarriedOnDeath(entity);
+
             if (entity.id() == player.id()) {
                 lines.add(TAG_EVENT + " 你倒下了");
+                if (dropped) {
+                    lines.add(TAG_EVENT + " 你身上的东西掉在了地上");
+                }
                 lines.addAll(respawn());
             } else {
                 // 先说后改：叙述用生前的名字
                 lines.add(TAG_EVENT + " " + entity.name() + " 倒下了");
                 applicator.apply(List.of(
                         // 名字里不能有 "-"：它现在是"物品-目标"的分隔符
-                new Change.SetName(entity, baseNameOf(entity) + "（尸体）")));
-                // 3600 秒后湮灭（"腐烂"的临时替代）
+                        new Change.SetName(entity, baseNameOf(entity) + "（尸体）")));
+
+                // 尸体是战利品容器；战利品表的内容直接生成在尸体内部。
+                applicator.apply(List.of(
+                        new Change.SetAttr(entity, "container", true),
+                        new Change.SetAttr(entity, "lootable", true),
+                        new Change.SetAttr(entity, "capacity",
+                                attrOrDefault(entity, "corpse_capacity", 10.0)),
+                        new Change.SetAttr(entity, "capacity_mode", "mass")));
+                int generated = generateLoot(entity);
+                if (generated > 0) {
+                    lines.add(TAG_EVENT + " 战利品留在了它的尸体里");
+                }
+                if (dropped) {
+                    lines.add(TAG_EVENT + " 它身上的东西掉在了地上");
+                }
+                // 3600 秒后尸体化为尘土，未取走的东西落地
                 applicator.apply(List.of(new Change.StatusAdd(entity, "corpse", 3600)));
             }
         }
         return lines;
+    }
+
+    /** 属性优先读实体身上，没有再回落到原型的默认值。 */
+    private Object attrOrDefault(Entity entity, String key, Object fallback) {
+        if (entity.hasAttr(key)) return entity.attr(key);
+        Object defaultValue = prototypes.defaults(entity.prototype()).get(key);
+        return defaultValue == null ? fallback : defaultValue;
+    }
+
+    /**
+     * 把死者身上的东西放到死亡格：
+     * 本体容器内容逐件落地，装备（背包）整件落地并清除装备标记。
+     * 本体容器本身不落地，留在尸体（或玩家身体）上。
+     */
+    private boolean dropCarriedOnDeath(Entity dead) {
+        Entity space = world.locationOf(dead).orElse(null);
+        Cell cell = world.cellOf(dead).orElse(null);
+        if (space == null || (world.hasGrid(space) && cell == null)) {
+            return false;
+        }
+
+        boolean dropped = false;
+        for (Entity body : Containers.bodyContainersOf(world, dead)) {
+            for (Entity child : new ArrayList<>(world.contents(body))) {
+                applicator.apply(List.of(new Change.Move(child, space, cell)));
+                dropped = true;
+            }
+        }
+        for (Entity child : new ArrayList<>(world.contents(dead))) {
+            if (!Containers.isEquipped(child)) continue;
+            applicator.apply(List.of(new Change.Move(child, space, cell)));
+            applicator.apply(List.of(new Change.RemoveAttr(child, "equipped")));
+            dropped = true;
+        }
+        return dropped;
+    }
+
+    /**
+     * 按尸体身上的 loot_table 生成战利品，直接放进尸体容器内部。
+     * 随机流由世界种子、实体 id 和死亡时刻派生，因此可复现、独立于规则随机数。
+     */
+    private int generateLoot(Entity corpse) {
+        Object raw = attrOrDefault(corpse, "loot_table", null);
+        if (!(raw instanceof String tableId) || tableId.isBlank()) return 0;
+        LootCatalog.Table table = loot.table(tableId);
+        if (table == null) return 0;
+
+        Random random = new Random(lootSeedFor(corpse));
+        int created = 0;
+        for (LootCatalog.Entry entry : table.entries()) {
+            if (random.nextDouble() >= entry.chance()) continue;
+            int count = entry.min();
+            if (entry.max() > entry.min()) {
+                count = entry.min() + random.nextInt(entry.max() - entry.min() + 1);
+            }
+            for (int i = 0; i < count; i++) {
+                applicator.apply(List.of(new Change.CreateEntity(
+                        entry.item(), entry.name(), null, corpse, null, entry.attrs())));
+                created++;
+            }
+        }
+        applicator.apply(List.of(new Change.SetAttr(corpse, "loot_generated", true)));
+        return created;
+    }
+
+    private long lootSeedFor(Entity corpse) {
+        long z = worldSeed ^ (0x9E3779B97F4A7C15L * corpse.id());
+        z ^= 0xBF58476D1CE4E5B9L * (world.now() + 0x9E3779B97F4A7C15L);
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
     }
 
     /** 实体死亡时，所有锁定它的猎手立即处理：狼转警惕，其他猎手清空。 */
@@ -915,7 +1126,7 @@ public final class Session {
      * 玩家在重生点复活。
      * <p>
      * 现在没有身份系统，所以不做"死了换一个角色"：直接回重生点、回满血、去掉 dead 标记。
-     * 掉落的物品、丢失的记忆这些都等身份系统再说。
+     * 手部物品和装备背包已经在死亡结算时掉落到死亡格；这里只负责复活本身。
      */
     private List<String> respawn() {
         pendingMove = null;
@@ -1079,15 +1290,8 @@ public final class Session {
                     .collect(Collectors.joining("、")));
         }
 
-        List<Entity> hand = new ArrayList<>();
-        Entity bag = null;
-        for (Entity carried : world.contents(player)) {
-            if (Boolean.TRUE.equals(carried.attr("container"))) {
-                bag = carried;
-            } else {
-                hand.add(carried);
-            }
-        }
+        List<Entity> hand = handItems(player);
+        Entity bag = Containers.equippedContainerOf(world, player);
 
         if (!hand.isEmpty()) {
             lines.add("身上: " + names(hand));
@@ -1096,6 +1300,24 @@ public final class Session {
             lines.add(bag.name() + " 里: " + names(world.contents(bag)));
         }
         return lines;
+    }
+
+    /** 玩家手上直接拿着的物品（手部容器的内容；兼容旧夹具的直接子实体）。 */
+    private List<Entity> handItems(Entity actor) {
+        Entity hand = Containers.handOf(world, actor);
+        if (hand == null) return List.of();
+        if (hand.id() != actor.id()) {
+            return world.contents(hand);
+        }
+        List<Entity> legacy = new ArrayList<>();
+        for (Entity child : world.contents(actor)) {
+            if (Containers.isContainer(child) || Containers.isEquipped(child)
+                    || Containers.isIntrinsic(child)) {
+                continue;
+            }
+            legacy.add(child);
+        }
+        return legacy;
     }
 
     private List<String> describe(Entity entity) {
@@ -1135,9 +1357,27 @@ public final class Session {
             }
         }
 
-        List<Entity> inside = world.contents(entity);
-        if (!inside.isEmpty()) {
-            lines.add("  里面: " + names(inside));
+        // 其他生物装备着的背包内容不可见；自己的、卸下的、尸体/箱子里的可见。
+        boolean hiddenEquipped = Containers.isEquipped(entity)
+                && world.parentOf(entity).map(owner ->
+                        owner.id() != player.id() && Containers.isLiving(owner)).orElse(false);
+        if (!hiddenEquipped) {
+            List<Entity> inside = new ArrayList<>();
+            for (Entity child : world.contents(entity)) {
+                if (Containers.isIntrinsic(child)) continue;
+                inside.add(child);
+            }
+            if (!inside.isEmpty()) {
+                lines.add("  里面: " + names(inside));
+            }
+        }
+
+        // 本体容器（手/嘴）不是可拿取的东西；只把里面的内容说给玩家听。
+        for (Entity body : Containers.bodyContainersOf(world, entity)) {
+            List<Entity> held = world.contents(body);
+            if (held.isEmpty()) continue;
+            String label = String.valueOf(body.attr("body_label", "身体"));
+            lines.add("  " + label + "里: " + names(held));
         }
 
         if (entity.hasAttr("dead")) {
@@ -1175,7 +1415,11 @@ public final class Session {
         }
 
         Entity entity = lookup.entity();
-        if (!isReachable(entity)) {
+        // 对物品/容器要求真正的访问权（不能越过别的活物）；对活体本身沿用"够得着"。
+        boolean reachable = Containers.isLiving(entity)
+                ? isReachable(entity)
+                : Containers.canAccess(world, player, entity);
+        if (!reachable) {
             return hint("太远了，够不着");
         }
         String before = entity.name();
@@ -1202,7 +1446,63 @@ public final class Session {
 
     private record Lookup(Entity entity, String error) {}
 
-    /** 拿在手上：被玩家直接带着，不是背包也不是塞在别处。 */
+    /**
+     * 搜刮：把可搜刮容器的直接内容物依次尝试拿在手上、再收进背包。
+     * 只搬直接内容物，不递归；拿不走的留在原容器里。
+     * 这是一个组合动作：实际转移仍走 take / bag 的规则，所以容量与访问判断只有一份。
+     */
+    private List<String> lootContainer(Entity container) {
+        if (container == null) return hint("找不到要搜刮的容器");
+        if (!Containers.isLootable(container)) return hint("这东西不能搜刮");
+        if (Containers.isEquipped(container)) return hint("装备着的背包要放下后才能搜刮");
+        if (!Containers.canAccess(world, player, container)) return hint("太远了，够不着");
+
+        List<String> lines = new ArrayList<>();
+        int seen = 0;
+        int moved = 0;
+        int skipped = 0;
+
+        for (Entity child : new ArrayList<>(world.contents(container))) {
+            if (Containers.isIntrinsic(child)) continue;
+            seen++;
+            if (!Containers.canAccess(world, player, child)) {
+                skipped++;
+                continue;
+            }
+
+            boolean ok = false;
+            Entity hand = Containers.handOf(world, player);
+            if (hand != null && Containers.canFit(world, hand, child)) {
+                List<String> out = runIntent(
+                        new Intent(player, null, "take", child), false);
+                if (Containers.inHand(world, player, child)) {
+                    lines.addAll(out);
+                    ok = true;
+                }
+            }
+            if (!ok) {
+                Entity bag = Containers.equippedContainerOf(world, player);
+                if (bag != null && Containers.canFit(world, bag, child)) {
+                    List<String> out = runIntent(
+                            new Intent(player, null, "bag", child), false);
+                    if (world.parentOf(child).map(parent -> parent.id() == bag.id())
+                            .orElse(false)) {
+                        lines.addAll(out);
+                        ok = true;
+                    }
+                }
+            }
+            if (ok) moved++; else skipped++;
+        }
+
+        if (seen == 0) {
+            lines.add(hint("里面没有东西").get(0));
+        } else if (skipped > 0) {
+            lines.add(hint("有些东西拿不走，留在了" + container.name()).get(0));
+        }
+        return lines;
+    }
+
     /** 够得着：自己、相邻/同格，或在你的携带链里（手、背包、手里的箱子）。 */
     private boolean isReachable(Entity target) {
         if (target.id() == player.id()) return true;
@@ -1219,16 +1519,14 @@ public final class Session {
     }
 
     private boolean isInHand(Entity item) {
-        boolean carried = world.parentOf(item)
-                .map(parent -> parent.id() == player.id())
-                .orElse(false);
-        return carried
-                && !"bag".equals(item.attr("slot"))
-                && !Boolean.TRUE.equals(item.attr("container"));
+        return Containers.inHand(world, player, item);
     }
 
     private Lookup resolve(String name, String what) {
-        List<Entity> found = world.findByName(name);
+        // 本体容器（手/嘴）属于身体，不是可选中的目标。
+        List<Entity> found = world.findByName(name).stream()
+                .filter(entity -> !Containers.isIntrinsic(entity))
+                .toList();
         if (found.isEmpty()) {
             return new Lookup(null, TAG_HINT + " 找不到" + what + ": " + name);
         }

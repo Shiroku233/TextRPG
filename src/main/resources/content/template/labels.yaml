@@ -35,6 +35,8 @@ attrs:
   bag_capacity: 背包容量
   container: 容器
   capacity: 容量
+  equipped: 已装备
+  lootable: 可搜刮
   respawn_point: 重生点
   grid_width: 宽度
   grid_height: 高度

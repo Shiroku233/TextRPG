@@ -35,8 +35,9 @@ class CapacityTest {
     @Test
     void handCapacityComesFromData() {
         Session session = new Session();
-        session.world().setEntityAttr(
-                session.world().findByPrototype("player").get(0), "hand_capacity", 1.0);
+        Entity hand = com.textrpg.core.model.world.Containers.handOf(
+                session.world(), session.player());
+        session.world().setEntityAttr(hand, "capacity", 1.0);
 
         session.execute("take 木棍");
         List<String> lines = session.execute("take 石子");

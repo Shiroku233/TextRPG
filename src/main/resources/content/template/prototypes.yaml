@@ -40,7 +40,8 @@
     view_range: 6       # 可视：以你为中心的 13×13（相机窗口）
     faction: human
     speed: 5
-    hand_capacity: 2
+    body_container: body/hand
+    body_capacity: 2
 
 - key: goblin
   attrs:
@@ -51,6 +52,8 @@
     speed: 5
     sight_range: 3
     avoid_danger: true
+    body_container: body/hand
+    body_capacity: 2
 
 - key: slime
   attrs:
@@ -119,12 +122,37 @@
     fire_source: true
 
 # 背包：一个真正的容器实体。装着的东西是它的子实体，
-# capacity 是它的容量（千克），container 标记让 containerOf() 认出来。
+# capacity 是它的容量（千克），containerOf() 认的是"已装备的容器"。
+# 装备后其他人不能搜刮/拿取，装备者本人仍可使用；放下会自动脱装备。
 - key: item/bag
   attrs:
     mass: 0.5
     container: true
     capacity: 5.0
+    equippable: true
+    equip_slot: back
+    lootable: true
+
+# ---------------- 本体容器（手/嘴） ----------------
+# 生物自带、随身体存在的容器：不可拿取/放下/搜刮，死亡时内容落地，
+# 容器本身留在尸体上，随尸体一起消失。
+- key: body/hand
+  attrs:
+    container: true
+    intrinsic: true
+    body_type: hand
+    body_label: 手
+    capacity: 2
+    capacity_mode: count
+
+- key: body/mouth
+  attrs:
+    container: true
+    intrinsic: true
+    body_type: mouth
+    body_label: 嘴
+    capacity: 1
+    capacity_mode: count
 
 # 鱼竿：钓鱼的工具
 - key: item/rod
@@ -268,6 +296,8 @@
     sight_range: 4
     faction: human
     avoid_danger: true
+    body_container: body/hand
+    body_capacity: 2
 
 # 胆小的兔子：看见东西靠近就跑
 - key: rabbit
@@ -278,6 +308,9 @@
     sight_range: 3
     faction: animal
     avoid_danger: true
+    body_container: body/mouth
+    body_capacity: 1
+    loot_table: animal
 
 - key: deer
   attrs:
@@ -287,6 +320,9 @@
     sight_range: 5
     faction: animal
     avoid_danger: true
+    body_container: body/mouth
+    body_capacity: 1
+    loot_table: animal
 
 # 狼：闻到 10 格内的气味就锁定猎物，狩猎 300 秒
 - key: wolf
@@ -300,6 +336,9 @@
     faction: monster
     avoid_danger: true
     scent_attracted: true    # true = 会被气味吸引（警惕期间置 false）
+    body_container: body/mouth
+    body_capacity: 1
+    loot_table: animal
 
 # ---------------- 容器与食物 ----------------
 
@@ -308,6 +347,7 @@
     mass: 3.0
     container: true
     capacity: 8.0
+    lootable: true
 
 - key: item/apple
   attrs:
@@ -340,3 +380,19 @@
   attrs:
     mass: 0.03
     nutrition: 2.0
+
+# ---------------- 战利品 ----------------
+# 掉落表生成的新物品；名称由 loot.yaml 的条目决定。
+- key: item/raw_meat
+  attrs:
+    mass: 0.2
+    nutrition: 1.5
+
+- key: item/pelt
+  attrs:
+    mass: 0.1
+
+# 本轮金币只是普通物品，不做叠放/货币系统。
+- key: item/coin
+  attrs:
+    mass: 0.01

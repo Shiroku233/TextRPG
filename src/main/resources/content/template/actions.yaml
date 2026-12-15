@@ -87,6 +87,34 @@
   itemMode: NONE
   cost: 5
 
+# 装备：把可装备物品从手部装备到对应装备位。
+- key: equip
+  label: 装备
+  needsTarget: true
+  itemMode: NONE
+  cost: 5
+
+# 卸下：把装备中的物品放回手上。
+- key: unequip
+  label: 卸下
+  needsTarget: true
+  itemMode: NONE
+  cost: 5
+
+# 放入：把手上物品放进一个可达的容器（背包、木箱、尸体等）。
+- key: put
+  label: 放入
+  needsTarget: true
+  itemMode: REQUIRED
+  cost: 5
+
+# 搜刮：把一个可搜刮容器的直接内容物转到手/背包并落地（引擎层便利动作）。
+- key: loot
+  label: 搜刮
+  needsTarget: true
+  itemMode: NONE
+  cost: 10
+
 # 命名：只改 "#" 之前的部分，id 后缀由系统保留，唯一性不会被破坏。
 - key: rename
   label: 命名

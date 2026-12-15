@@ -17,7 +17,9 @@ import java.nio.file.StandardCopyOption;
  */
 public final class SaveService {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
+    /** 仍能读取并迁移的最旧存档版本。 */
+    public static final int OLDEST_SUPPORTED_SCHEMA = 1;
     public static final String GAME_VERSION = BuildInfo.VERSION;
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
@@ -183,7 +185,8 @@ public final class SaveService {
         if (game == null) {
             throw new SaveException("存档是空的");
         }
-        if (game.schemaVersion() != SCHEMA_VERSION) {
+        if (game.schemaVersion() < OLDEST_SUPPORTED_SCHEMA
+                || game.schemaVersion() > SCHEMA_VERSION) {
             throw new SaveException("存档版本不兼容（存档 " + game.schemaVersion()
                     + "，当前 " + SCHEMA_VERSION + "）");
         }

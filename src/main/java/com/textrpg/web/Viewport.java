@@ -8,6 +8,7 @@ import com.textrpg.core.model.action.ActionDef;
 import com.textrpg.core.content.catalog.SymbolCatalog;
 import com.textrpg.core.content.catalog.StatusCatalog;
 import com.textrpg.core.engine.ChangeRenderer;
+import com.textrpg.core.model.world.Containers;
 import com.textrpg.core.model.world.World;
 
 import java.util.ArrayList;
@@ -24,7 +25,8 @@ import java.util.Map;
  * <ul>
  *   <li>{@link #build} —— 全景：所在空间、网格、玩家坐标、各处实体、持有物、命令表</li>
  *   <li>{@link #cell} —— 单格预览：这一格有什么，以及离你多远</li>
- *   <li>持有物在 {@code hand} / {@code bag} 两个列表里，由物品的 {@code slot} 属性区分</li>
+ *   <li>持有物在 {@code hand} / {@code bag} 两个列表里：手部本体容器的内容，
+ *       以及已装备背包的内容</li>
  * </ul>
  */
 public final class Viewport {
@@ -119,16 +121,25 @@ public final class Viewport {
         List<Map<String, Object>> hand = new ArrayList<>();
         List<Map<String, Object>> bag = new ArrayList<>();
         if (player != null) {
-            Entity bagEntity = null;
-            for (Entity e : world.contents(player)) {
-                // 背包 = 穿在身上的（slot: worn）；拿在手里的木箱也是容器，
-                // 但它属于"手上"，不能把箱子里的东西当成背包。
-                if ("worn".equals(e.attr("slot"))) {
-                    bagEntity = e;
+            Entity handEntity = Containers.handOf(world, player);
+            if (handEntity != null) {
+                if (handEntity.id() != player.id()) {
+                    for (Entity e : world.contents(handEntity)) {
+                        hand.add(summary(world, statuses, symbols, e));
+                    }
                 } else {
-                    hand.add(summary(world, statuses, symbols, e));
+                    // 兼容没有本体容器的旧夹具：直接挂在玩家身上、
+                    // 不是容器/装备的物品仍算手上。
+                    for (Entity e : world.contents(player)) {
+                        if (Containers.isContainer(e) || Containers.isEquipped(e)
+                                || Containers.isIntrinsic(e)) {
+                            continue;
+                        }
+                        hand.add(summary(world, statuses, symbols, e));
+                    }
                 }
             }
+            Entity bagEntity = Containers.equippedContainerOf(world, player);
             if (bagEntity != null) {
                 for (Entity e : world.contents(bagEntity)) {
                     bag.add(summary(world, statuses, symbols, e));
@@ -244,6 +255,8 @@ public final class Viewport {
         out.put("symbol", symbols.of(entity.prototype()));
         out.put("kind", kindOf(entity));
         out.put("summary", summarize(world, statuses, entity));
+        out.put("lootable", Containers.isLootable(entity));
+        out.put("equippable", Boolean.TRUE.equals(entity.attr("equippable")));
         return out;
     }
 
@@ -266,6 +279,7 @@ public final class Viewport {
             String left = remaining(world, entity, key);
             parts.add(statuses.label(key) + (left.isEmpty() ? "" : "（还剩 " + left + "）"));
         }
+        if (entity.hasAttr("dead")) parts.add("已倒下");
         return String.join(" · ", parts);
     }
 

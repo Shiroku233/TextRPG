@@ -7,7 +7,8 @@
 #
 # onExpire（可选）：
 #   缺省    到期只移除状态
-#   destroy 到期连实体一起清掉（尸体腐烂这类）
+#   destroy 到期连实体内容一起清掉（气味消散这类）
+#   spill   到期把直接内容物弹到地面（保留嵌套容器），再清掉实体（尸体化尘）
 #
 # every + tickAction（可选）：
 #   每隔 every 秒触发一次 tickAction 的动作规则，用来做"持续伤害"
@@ -21,11 +22,11 @@
   tickAction: burn_tick
   expireAction: burn_out     # 烧完要改名、去火势、扣质量
 
-# 尸体：死亡时挂上，3600 秒后整个实体消失。
+# 尸体：死亡时挂上，3600 秒后内容物落到地面、本体容器随尸体消失。
 - key: corpse
   label: 尸体
   expiredText: 化成了尘土
-  onExpire: destroy
+  onExpire: spill
 
 # ---------------- 地形给的状态 ----------------
 #

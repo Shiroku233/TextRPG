@@ -25,13 +25,13 @@
   x: 3
   y: 4
 
-# 玩家的背包：一个真正的容器实体，随身带着（slot: worn）。
-# 手上装的是 hand，背包里装的是这个实体的子实体。
+# 玩家的背包：一个已装备的容器实体（equipped: true）。
+# 手部物品在"玩家的手"本体容器里；背包里装的是背包实体的子实体。
 - prototype: item/bag
   name: 背包
   at: 玩家
   attrs:
-    slot: worn
+    equipped: true
 
 # 与玩家相邻（距离 1），够得着
 - prototype: goblin
@@ -39,6 +39,22 @@
   at: 空地
   x: 4
   y: 4
+
+# 哥布林的示例装备：一把拿在手上的匕首，以及一个装着金币、背在身上的背包。
+# 活着时玩家不能从它身上拿走；死亡后这两件东西掉到本格。
+- prototype: item/knife
+  name: 生锈的匕首
+  in: 哥布林的手
+
+- prototype: item/bag
+  name: 哥布林的背包
+  at: 哥布林
+  attrs:
+    equipped: true
+
+- prototype: item/coin
+  name: 金币
+  in: 哥布林的背包
 
 # 距离 3：看得见，但够不着（近战）
 - prototype: slime

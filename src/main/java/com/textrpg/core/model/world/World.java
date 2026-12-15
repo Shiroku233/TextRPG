@@ -175,15 +175,26 @@ public class World
      * <p>
      * 拒绝销毁"还装着东西"的实体 —— 内容物跟着消失或变成孤儿，
      * 这两种都是难查的静默错误。要销毁容器，先把里面的东西拿出来。
+     * 空的本体容器（手/嘴）属于身体的一部分，会随身体一起自动消失。
      */
     public void destroyEntity(Entity e)
     {
         if (e == null) {
             throw new IllegalArgumentException("destroy: 实体为 null");
         }
-        if (!contents(e).isEmpty()) {
-            throw new IllegalArgumentException(
-                    "不能销毁还有内容的实体: " + e.name() + "（先把里面的东西拿走）");
+        List<Entity> children = contents(e);
+        if (!children.isEmpty()) {
+            // 本体容器是身体的一部分：空的本体容器随身体一起消失；
+            // 其它内容物必须由调用方先处理，避免静默丢失。
+            for (Entity child : children) {
+                if (!Containers.isIntrinsic(child) || !contents(child).isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "不能销毁还有内容的实体: " + e.name() + "（先把里面的东西拿走）");
+                }
+            }
+            for (Entity child : children) {
+                destroyEntity(child);
+            }
         }
         detach(e);
         entities.remove(e.id());
@@ -219,6 +230,12 @@ public class World
     {
         for (Entity child : new ArrayList<>(contents(node))) {
             ejectRecursive(child, space, cell);
+        }
+
+        // 本体容器是身体的一部分，不是可掉落物：只清出内容，容器本身销毁。
+        if (Containers.isIntrinsic(node)) {
+            destroyEntity(node);
+            return;
         }
 
         if (Boolean.TRUE.equals(node.attr("slot"))) {

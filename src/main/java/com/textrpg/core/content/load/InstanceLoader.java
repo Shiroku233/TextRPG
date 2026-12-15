@@ -79,6 +79,18 @@ public final class InstanceLoader {
             created.add(e);
         }
 
+        // 生物的本体容器（手/嘴）要在放置物品之前建好：
+        // instance.yaml 里可以用 in: 哥布林的手 把东西放进本体容器。
+        for (int i = 0; i < created.size(); i++) {
+            Entity entity = created.get(i);
+            try {
+                BodyContainers.ensure(world, entity, prototypes);
+            } catch (IllegalArgumentException ex) {
+                throw new ContentException(resource, 0,
+                        "第 " + (i + 1) + " 条（" + entity.name() + "）: " + ex.getMessage());
+            }
+        }
+
         // 分两趟：第一趟建完所有实体，第二趟才放位置。
         // 否则 "at" 引用文件里靠后的实体时会找不到。
         placeAll(world, resource, specs, created);

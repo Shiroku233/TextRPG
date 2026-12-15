@@ -44,7 +44,8 @@ class SessionTest {
         Entity apple = world.findByPrototype("item/apple").get(0);
         List<String> lines = session.execute("take " + apple.name());
 
-        assertEquals(session.player(), world.parentOf(apple).orElse(null),
+        assertEquals(com.textrpg.core.model.world.Containers.handOf(world, session.player()),
+                world.parentOf(apple).orElse(null),
                 "抱着箱子也要能拿出里面的苹果：" + lines);
     }
 
@@ -306,7 +307,10 @@ class SessionTest {
         session.execute("hold 木棍");
 
         Entity stick = session.world().findByName("木棍").get(0);
-        assertEquals("hand", stick.attr("slot"));
+        assertEquals(com.textrpg.core.model.world.Containers.handOf(
+                        session.world(), session.player()),
+                session.world().parentOf(stick).orElse(null),
+                "拿回手上 = 回到手部本体容器");
     }
 
     @Test

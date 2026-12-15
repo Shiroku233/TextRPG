@@ -40,7 +40,8 @@ class FishingTest {
         List<String> lines = session.execute("fill 玻璃瓶");
 
         Entity bottle = session.world().findByName("玻璃瓶").stream()
-                .filter(e -> session.world().parentOf(e).orElse(null) == session.player())
+                .filter(e -> com.textrpg.core.model.world.Containers.inHand(
+                        session.world(), session.player(), e))
                 .findFirst().orElseThrow();
 
         assertEquals(Boolean.TRUE, bottle.attr("water"), "瓶子里有水了");

@@ -1,0 +1,46 @@
+# 容器：把手上物品放进指定容器。
+#
+# 与 stow（只放自己的背包）和 place（只放地形槽）不同，put 面向任意可达容器：
+# 木箱、尸体、地上的背包、自己的装备背包等。
+# 容量按容器自己的 capacity / capacity_mode 判断；
+# 不能放进别的活物身上的容器，也不能放进本体容器。
+
+- id: item.put
+  action: put
+  when: "inHand($actor, $item)
+         and attr($target, 'container', false) == true
+         and attr($target, 'intrinsic', false) == false
+         and canAccess($actor, $target)
+         and canFit($target, $item)"
+  effects:
+    - op: MOVE
+      target: "= $item"
+      to: "= $target"
+    - op: NARRATE
+      text: 放进去了
+
+- id: item.put.full
+  action: put
+  when: "inHand($actor, $item)
+         and attr($target, 'container', false) == true
+         and attr($target, 'intrinsic', false) == false
+         and canAccess($actor, $target)
+         and canFit($target, $item) == false"
+  effects:
+    - op: NARRATE
+      text: 那里放不下了
+
+- id: item.put.notcontainer
+  action: put
+  when: "attr($target, 'container', false) == false"
+  effects:
+    - op: NARRATE
+      text: 那东西不能装东西
+
+- id: item.put.intrinsic
+  action: put
+  when: "attr($target, 'container', false) == true
+         and attr($target, 'intrinsic', false) == true"
+  effects:
+    - op: NARRATE
+      text: 那是身体的一部分，不能往里放东西

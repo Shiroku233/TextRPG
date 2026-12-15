@@ -60,7 +60,7 @@ class AiTest {
     void wanderingStaysInsideTheGrid() {
         Session session = new Session(true);
         // 先把会打人的哥布林移走，只看史莱姆乱走
-        session.world().destroyEntity(byName(session, "哥布林"));
+        session.world().destroyAndEject(byName(session, "哥布林"));
 
         for (int i = 0; i < 20; i++) {
             session.execute("wait");

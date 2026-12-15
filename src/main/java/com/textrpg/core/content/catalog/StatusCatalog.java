@@ -69,14 +69,23 @@ public final class StatusCatalog {
     }
 
     /**
-     * 到期时是否连实体一起清掉。
+     * 到期时是否连实体和内容一起清掉。
      * <p>
-     * 用于"尸体腐烂"这类：状态到期的后果不是去掉标记，而是整个世界少一个东西。
-     * 默认 false（只移除状态）。
+     * 用于"气味消散"这类：状态到期的后果不是去掉标记，而是整个世界少一个东西。
+     * 默认 false（只移除状态）。尸体使用 {@link #spillsOnExpire(String)}。
      */
     public boolean destroysOnExpire(String key) {
         RawStatus def = byKey.get(key);
         return def != null && "destroy".equalsIgnoreCase(def.onExpire());
+    }
+
+    /**
+     * 到期时是否把直接内容物弹到所在地面、保留嵌套容器，再销毁实体。
+     * 用于尸体：战利品掉在地上，装备和背包不会被摊开。
+     */
+    public boolean spillsOnExpire(String key) {
+        RawStatus def = byKey.get(key);
+        return def != null && "spill".equalsIgnoreCase(def.onExpire());
     }
 
     /** 周期触发的间隔（秒）；0 表示不周期触发。 */

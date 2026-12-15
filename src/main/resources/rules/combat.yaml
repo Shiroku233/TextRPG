@@ -30,7 +30,7 @@
          and hasAttr($target, 'dead') == false
          and inSlot($target, '树洞') == false
          and inSlot($actor, '树洞') == false
-         and contains($actor, $item)
+         and inHand($actor, $item)
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1"
   effects:
     - op: NARRATE

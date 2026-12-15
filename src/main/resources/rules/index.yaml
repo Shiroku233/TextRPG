@@ -37,6 +37,8 @@
 files:
   - combat.yaml
   - item.yaml
+  - equipment.yaml
+  - container.yaml
   - fire.yaml
   - water.yaml
   - place.yaml

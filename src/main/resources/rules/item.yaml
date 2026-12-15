@@ -1,53 +1,58 @@
 # 物品：拿、放、收、折、扔、碎、吃、采。
 #
 # 容器是真的：
-#   手上 → 玩家直接带着的子实体，slot = hand
-#   背包 → 一个 item/bag 实体（container: true），随身带（slot: worn），
-#          背包里装的是它的子实体
+#   手上 → 生物的手部本体容器（body/hand）的直接子实体
+#   背包 → 一个已装备的 item/bag 容器实体（equipped: true）
+#   其他容器 → 木箱、尸体、地形槽等，按父链包含
 #
 # 限量：
-#   手按**件数**（hand_capacity，背包本身是 worn 不占手）
-#   背包按**质量**（容器自己的 capacity 属性）
+#   容器用 capacity 属性 + capacity_mode（count 按件，mass 按递归总质量）
+#   手部容器按件数，背包按质量
+#
+# 访问：
+#   canAccess(actor, target) 统一处理"够得着、且不在别的活物手上/包里"。
+#   装备者本人能用自己的背包；其他人不能搜刮或拿取。
 #
 # 容量不够时，用一条**条件互斥**的规则只负责解释（如 take / take.full）。
 #
 # 公共约定见 index.yaml。
 
-# 拿起：把东西挂到玩家身上，默认在手上。
-# 手按**件数**限量（hand_capacity）—— 手就两只，跟轻重无关。
+# 拿起：从地面/容器/尸体的直接内容物移到手部容器。
+# 已被装备的物品不能直接"拿"；要卸下或放下。
 - id: item.take
   action: take
   when: "hasAttr($target, 'mass')
-         and reach($actor, $target)
-         and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
+         and canAccess($actor, $target)
+         and inHand($actor, $target) == false
+         and attr($target, 'equipped', false) == false
+         and handOf($actor) != null
+         and canFit(handOf($actor), $target)"
   effects:
     - op: MOVE
       target: "= $target"
-      to: "= $actor"
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: slot
-      value: hand
+      to: "= handOf($actor)"
 
 # 手满了：不做事，只说一句为什么。
 # 「条件不满足」对玩家没有信息量，所以用一条互斥的规则来解释。
 - id: item.take.full
   action: take
   when: "hasAttr($target, 'mass')
-         and reach($actor, $target)
-         and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
+         and canAccess($actor, $target)
+         and inHand($actor, $target) == false
+         and attr($target, 'equipped', false) == false
+         and handOf($actor) != null
+         and canFit(handOf($actor), $target) == false"
   effects:
     - op: NARRATE
       text: 手上拿不下了
 
-# 收进背包：从手上放进背包实体。背包按**质量**限量。
+# 收进背包：从手上放进已装备的背包实体。
 - id: item.stow
   action: stow
-  when: "contains($actor, $target) 
+  when: "inHand($actor, $target)
          and hasAttr($target, 'mass')
          and containerOf($actor) != null
-         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0) 
-             <= attr(containerOf($actor), 'capacity', 5.0)"
+         and canFit(containerOf($actor), $target)"
   effects:
     - op: MOVE
       target: "= $target"
@@ -55,11 +60,10 @@
 
 - id: item.stow.full
   action: stow
-  when: "contains($actor, $target) 
+  when: "inHand($actor, $target)
          and hasAttr($target, 'mass')
          and containerOf($actor) != null
-         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
-             > attr(containerOf($actor), 'capacity', 5.0)"
+         and canFit(containerOf($actor), $target) == false"
   effects:
     - op: NARRATE
       text: 背包放不下了
@@ -68,20 +72,16 @@
 - id: item.hold
   action: hold
   when: "contains(containerOf($actor), $target)
-         and countSlot($actor, 'hand') < attr($actor, 'hand_capacity', 2.0)"
+         and canFit(handOf($actor), $target)"
   effects:
     - op: MOVE
       target: "= $target"
-      to: "= $actor"
-    - op: MODIFY_ATTR
-      target: "= $target"
-      key: slot
-      value: hand
+      to: "= handOf($actor)"
 
 - id: item.hold.full
   action: hold
   when: "contains(containerOf($actor), $target)
-         and countSlot($actor, 'hand') >= attr($actor, 'hand_capacity', 2.0)"
+         and canFit(handOf($actor), $target) == false"
   effects:
     - op: NARRATE
       text: 手上拿不下了
@@ -90,10 +90,11 @@
 - id: item.bag
   action: bag
   when: "hasAttr($target, 'mass')
-         and reach($actor, $target)
+         and canAccess($actor, $target)
+         and attr($target, 'equipped', false) == false
          and containerOf($actor) != null
-         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
-             <= attr(containerOf($actor), 'capacity', 5.0)"
+         and contains(containerOf($actor), $target) == false
+         and canFit(containerOf($actor), $target)"
   effects:
     - op: MOVE
       target: "= $target"
@@ -102,25 +103,41 @@
 - id: item.bag.full
   action: bag
   when: "hasAttr($target, 'mass')
-         and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
+         and canAccess($actor, $target)
+         and attr($target, 'equipped', false) == false
          and containerOf($actor) != null
-         and contentsMass(containerOf($actor)) + attr($target, 'mass', 0.0)
-             > attr(containerOf($actor), 'capacity', 5.0)"
+         and contains(containerOf($actor), $target) == false
+         and canFit(containerOf($actor), $target) == false"
   effects:
     - op: NARRATE
       text: 背包放不下了
 
-# 放下：移到玩家所在的空间，落在玩家脚下那一格。
+# 放下：把手上的东西移到玩家所在的空间，落在玩家脚下那一格。
 # 玩家不在任何地方时 location 为 null，物品会被摘下来。
 - id: item.drop
   action: drop
-  when: "hasAttr($target, 'mass') and contains($actor, $target)"
+  when: "hasAttr($target, 'mass') and inHand($actor, $target)"
   effects:
     - op: MOVE
       target: "= $target"
       to: "= location($actor)"
       x: "= cellX($actor)"
       y: "= cellY($actor)"
+
+# 放下已装备的背包：自动脱装备并整件落地，里面的东西保持原样。
+- id: item.drop.equipped
+  action: drop
+  when: "contains($actor, $target)
+         and attr($target, 'equipped', false) == true"
+  effects:
+    - op: MOVE
+      target: "= $target"
+      to: "= location($actor)"
+      x: "= cellX($actor)"
+      y: "= cellY($actor)"
+    - op: REMOVE_ATTR
+      target: "= $target"
+      key: equipped
 
 # 断有三种语义，靠原型表里的字段区分：
 #   一分二   break_into     质量守恒，产生新物体
@@ -137,7 +154,7 @@
          and ((distance($actor, $target) >= 0
                and distance($actor, $target) <= 1
                and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: ENT_CREATE
       prototype: "= attr($target, 'break_into')"
@@ -164,7 +181,7 @@
          and ((distance($actor, $target) >= 0
                and distance($actor, $target) <= 1
                and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: SET_NAME
       target: "= $target"
@@ -248,7 +265,7 @@
          and ((distance($actor, $target) >= 0
                and distance($actor, $target) <= 1
                and onGround($target))
-              or contains($actor, $target))"
+              or inHand($actor, $target))"
   effects:
     - op: NARRATE
       text: 瓶子碎了
@@ -273,7 +290,7 @@
 - id: item.eat
   action: eat
   when: "hasCap($target, 'EDIBLE')
-         and (contains($actor, $target) or contains(containerOf($actor), $target))"
+         and (inHand($actor, $target) or contains(containerOf($actor), $target))"
   effects:
     - op: MODIFY_ATTR
       target: "= $actor"
@@ -289,7 +306,7 @@
 - id: item.eat.cooked_fish
   action: eat
   when: "prototypeOf($target) == 'item/cooked_fish'
-         and (contains($actor, $target) or contains(containerOf($actor), $target))"
+         and (inHand($actor, $target) or contains(containerOf($actor), $target))"
   effects:
     - op: MODIFY_ATTR
       target: "= $actor"
