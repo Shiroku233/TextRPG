@@ -12,20 +12,20 @@
 .\mvnw.cmd clean package
 ```
 
-产物是 `target\TextRPG-0.1.0.jar`（已包含全部依赖）。分发时把 jar 和 `start.bat`、`start.sh`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt` 放在同一个目录即可。
+产物是 `target\TextRPG-0.2.0.jar`（已包含全部依赖）。分发时把 jar 和 `start.bat`、`start.sh`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt` 放在同一个目录即可。
 
 ```powershell
 .\start.bat              # Windows；或直接双击
 sh start.sh             # Linux / macOS（需要时先 chmod +x start.sh）
-java -jar target\TextRPG-0.1.0.jar
+java -jar target\TextRPG-0.2.0.jar
 ```
 
 - 默认端口 `8080`；不带参数启动且 8080 被占用时，会自动换一个空闲端口；
 - 启动后自动打开浏览器（加 `-Dtextrpg.noBrowser=true` 或环境变量 `TEXTRPG_NO_BROWSER=1` 可关闭）；
-- 手动指定端口：`java -jar target\TextRPG-0.1.0.jar 8081`；传 `0` 让系统分配；
+- 手动指定端口：`java -jar target\TextRPG-0.2.0.jar 8081`；传 `0` 让系统分配；
 - 启动会打印版本、实际地址和存档路径：
   ```
-  TextRPG 0.1.0 web: http://localhost:8080
+  TextRPG 0.2.0 web: http://localhost:8080
   存档: ...\saves\slot1.json
   ```
 
@@ -251,4 +251,4 @@ src/main/resources/
 ## 许可
 
 - 本项目的代码和文档（本仓库内）采用 **MIT License**，见 [LICENSE](LICENSE)；
-- `TextRPG-0.1.0.jar` 内打包了 Jackson 和 SnakeYAML，它们采用 Apache License 2.0；详见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
+- `TextRPG-0.2.0.jar` 内打包了 Jackson 和 SnakeYAML，它们采用 Apache License 2.0；详见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。

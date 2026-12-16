@@ -6,7 +6,7 @@
 
     <groupId>com.shiroku</groupId>
     <artifactId>TextRPG</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 
     <properties>
         <!-- 用 release 而不是 source/target：按 Java 21 的 API 做校验，防止误用高版本方法 -->
@@ -40,7 +40,7 @@
     </dependencies>
 
     <build>
-        <!-- 产物：target/TextRPG-0.1.0.jar（可执行 fat jar） -->
+        <!-- 产物：target/TextRPG-0.2.0.jar（可执行 fat jar） -->
         <finalName>TextRPG-${project.version}</finalName>
         <plugins>
             <plugin>

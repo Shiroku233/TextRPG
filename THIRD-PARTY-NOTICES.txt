@@ -1,7 +1,7 @@
 Third-party notices
 ===================
 
-TextRPG bundles the following third-party libraries in TextRPG-0.1.0.jar:
+TextRPG bundles the following third-party libraries in TextRPG-0.2.0.jar:
 
 - Jackson
   modules: jackson-annotations, jackson-core, jackson-databind, jackson-dataformat-yaml
