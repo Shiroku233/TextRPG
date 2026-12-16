@@ -9,6 +9,7 @@ import com.textrpg.core.content.catalog.SymbolCatalog;
 import com.textrpg.core.content.catalog.StatusCatalog;
 import com.textrpg.core.engine.ChangeRenderer;
 import com.textrpg.core.model.world.Containers;
+import com.textrpg.core.model.world.Stacks;
 import com.textrpg.core.model.world.World;
 
 import java.util.ArrayList;
@@ -263,6 +264,10 @@ public final class Viewport {
     /** 只挑几个对玩家有意义的属性，不是把整个属性表倒出来。 */
     private static String summarize(World world, StatusCatalog statuses, Entity entity) {
         List<String> parts = new ArrayList<>();
+        if (Stacks.isStack(entity)) {
+            parts.add("×" + Stacks.count(entity));
+            parts.add("总质量 " + ChangeRenderer.format(Containers.grossMass(world, entity)));
+        }
         if (entity.hasAttr("hp")) {
             parts.add("生命 " + ChangeRenderer.format(entity.attr("hp")));
         }
@@ -319,6 +324,7 @@ public final class Viewport {
     /** 只影响前端配色，不影响任何规则。 */
     private static String kindOf(Entity entity) {
         if (entity.hasAttr("hp")) return "creature";
+        if (Stacks.isStack(entity)) return "item";
         if (entity.prototype() != null && entity.prototype().startsWith("item/")) return "item";
         return "thing";
     }

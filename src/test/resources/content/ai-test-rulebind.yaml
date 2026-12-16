@@ -1,0 +1,12 @@
+# 测试用：规则级绑定 + 查询;第一条规则绑定最近敌对目标并攻击。
+- prototype: goblin
+  rules:
+    - id: goblin.rulebind.attack
+      bind:
+        - enemy:
+            scope: "space()"
+            where: "hasAttr($it, 'hp') and attr($it, 'faction') != attr($actor, 'faction')"
+            order: "distance($actor, $it)"
+            limit: 1
+      when: "$enemy != null"
+      do: "attack $enemy"

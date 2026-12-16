@@ -1,32 +1,45 @@
 package com.textrpg.core.engine;
 
 import com.textrpg.core.content.catalog.AiCatalog;
+import com.textrpg.core.model.action.ActionDef;
+import com.textrpg.core.model.action.IntentParser;
 import com.textrpg.core.model.capability.CapabilityDef;
 import com.textrpg.core.model.capability.CapabilitySet;
-import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.component.Intent;
 import com.textrpg.core.expr.EvalContext;
+import com.textrpg.core.expr.Expr;
 import com.textrpg.core.expr.ExprEvaluator;
+import com.textrpg.core.expr.ExprException;
+import com.textrpg.core.model.world.Containers;
+import com.textrpg.core.model.world.Stacks;
 import com.textrpg.core.model.world.World;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 
 /**
- * AI 导演：决定"谁该在什么时候行动、想做什么"。
+ * AI 导演：决定“谁该在什么时候行动、想做什么”。
  * <p>
- * 它**只产出 Intent**，不产生任何世界变化 —— 效果永远是 rules/ 的事。
- * 这样哥布林打你和打哥布林走的是同一条规则。
+ * 行为配置只产出 Intent，不产生任何世界变化 —— 效果永远是 rules/ 的事。
  * <p>
- * 时间模型：每个行动者身上记一个 {@code next_at}。时间往前走时，
- * 谁到点谁行动，行动完按 {@code speed} 属性重新排期。
+ * 决策顺序：
+ * <ol>
+ *   <li>求值配置级 bind；</li>
+ *   <li>逐条规则求值规则级 bind，再求值 when；</li>
+ *   <li>第一条成立的规则，用 do 模板构造 Intent。</li>
+ * </ol>
+ * 查询和绑定全程只读；目标不再由 Java 里的固定模式决定。
  * <p>
- * 排序是 (时刻, id)：同一时刻按 id 决定先后，保证可复现。
+ * 时间模型保持不变：每个行动者记 next_at，到点后按 speed 重新排期。
  */
 public final class AiDirector {
 
@@ -41,7 +54,6 @@ public final class AiDirector {
     public AiDirector(AiCatalog catalog, List<CapabilityDef> capabilities, Random random) {
         this.catalog = catalog;
         this.random = random;
-        // 能力表由 TemplateLoader 统一加载后注入；AI 不读文件。
         this.capabilityDeriver = new CapabilityDeriver(capabilities, random);
     }
 
@@ -53,7 +65,7 @@ public final class AiDirector {
     public void register(World world) {
         nextAt.clear();
         for (Entity entity : world.getAllEntity()) {
-            if (catalog.goals(entity.prototype()).isEmpty()) continue;
+            if (catalog.profile(entity.prototype()) == null) continue;
             nextAt.put(entity.id(), speedOf(entity));
         }
     }
@@ -96,18 +108,34 @@ public final class AiDirector {
     /**
      * 决定这个实体此刻想做什么。
      * <p>
-     * 按 goals 顺序求值，第一条成立的胜出。目标先解析再求值，
-     * 所以条件里可以直接读 {@code $target}。
+     * 配置级 bind 对本配置所有规则可见；规则级 bind 只对本规则可见。
+     * 查询/绑定/条件全是只读的。
      */
     public Optional<Intent> decide(World world, Entity actor) {
-        for (AiCatalog.Goal goal : catalog.goals(actor.prototype())) {
-            Entity target = resolveTarget(world, actor, goal.target());
-            Intent intent = new Intent(actor, null, goal.action(), target);
+        AiCatalog.Profile profile = catalog.profile(actor.prototype());
+        if (profile == null) return Optional.empty();
 
-            CapabilitySet caps = capabilityDeriver.derive(world, intent);
-            EvalContext ctx = new EvalContext(world, intent, caps, random);
-            if (evaluator.evalBool(goal.when(), ctx)) {
-                return Optional.of(intent);
+        // 能力推导不需要真实目标：查询和条件只依赖 actor 与绑定。
+        Intent probe = new Intent(actor, null, "", null);
+        CapabilitySet caps = capabilityDeriver.derive(world, probe);
+
+        Map<String, Object> profileValues = new LinkedHashMap<>();
+        for (AiCatalog.Bind bind : profile.bind()) {
+            profileValues.put(bind.name(), evalBind(world, actor, caps, profileValues, bind));
+        }
+
+        for (AiCatalog.Rule rule : profile.rules()) {
+            Map<String, Object> values = new LinkedHashMap<>(profileValues);
+            try {
+                for (AiCatalog.Bind bind : rule.bind()) {
+                    values.put(bind.name(), evalBind(world, actor, caps, values, bind));
+                }
+                EvalContext ctx = context(world, actor, caps, values);
+                if (evaluator.evalBool(rule.when(), ctx)) {
+                    return Optional.of(instantiate(world, actor, rule.template(), values));
+                }
+            } catch (ExprException ex) {
+                throw new ExprException("AI 规则 " + rule.id() + " 求值失败: " + ex.getMessage(), 0, ex);
             }
         }
         return Optional.empty();
@@ -128,152 +156,228 @@ public final class AiDirector {
         return Math.max(1, Math.round(speed));
     }
 
-    /**
-     * 目标选择。目前只支持"视野内最近的敌对"。
-     * <p>
-     * 敌对 = faction 不同且有血条。玩家和怪物都靠 faction 区分，不写死名字。
-     */
-    private Entity resolveTarget(World world, Entity actor, AiCatalog.TargetMode mode) {
-        if (mode == AiCatalog.TargetMode.PREY) {
-            return lockedPrey(world, actor);
-        }
-        if (mode == AiCatalog.TargetMode.SMELL_PREY) {
-            return smellPrey(world, actor);
-        }
-        if (mode == AiCatalog.TargetMode.AREA_NEAREST) {
-            return areaNearest(world, actor);
-        }
-        if (mode != AiCatalog.TargetMode.NEAREST) return null;
+    // ---------------- 求值 ----------------
 
-        Entity space = world.locationOf(actor).orElse(null);
-        if (space == null || !world.hasGrid(space)) return null;
-
-        double radius = actor.attr("sight_range", 3.0);
-        Object faction = actor.attr("faction");
-
-        Entity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Entity other : world.descendants(space)) {
-            if (other.id() == actor.id()) continue;
-            if (!other.hasAttr("hp")) continue;
-            if (other.hasAttr("dead")) continue;    // 不打尸体
-            if (concealed(world, other)) continue;  // 躲在树洞里看不见
-            if (Objects.equals(other.attr("faction"), faction)) continue;
-
-            double distance = world.distance(actor, other);
-            if (distance < 0 || distance > radius) continue;
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = other;
-            }
-        }
-        return best;
+    private EvalContext context(World world, Entity actor, CapabilitySet caps,
+                                Map<String, Object> bindings) {
+        Intent probe = new Intent(actor, null, "", null);
+        return new EvalContext(world, probe, caps, random, null,
+                entity -> capabilityDeriver.derive(world, entity), bindings);
     }
 
-    /** 狩猎锁定的猎物：按 prey_id 查，死了或不在同一空间就视为没有。 */
-    private Entity lockedPrey(World world, Entity actor) {
-        Object raw = actor.attr("prey_id");
-        if (!(raw instanceof Number n)) return null;
-
-        Entity prey = world.findById(n.intValue()).orElse(null);
-        if (prey == null) return null;
-        if (!prey.hasAttr("hp") || prey.hasAttr("dead")) return null;
-        if (concealed(world, prey)) return null;
-        if (!Objects.equals(world.locationOf(prey).orElse(null),
-                world.locationOf(actor).orElse(null))) {
-            return null;
+    private Object evalBind(World world, Entity actor, CapabilitySet caps,
+                            Map<String, Object> bindings, AiCatalog.Bind bind) {
+        EvalContext ctx = context(world, actor, caps, bindings);
+        if (bind.isQuery()) {
+            return evalQuery(world, ctx, bind.query());
         }
-        return prey;
+        return evaluator.eval(bind.expr(), ctx);
     }
 
     /**
-     * 闻到气味后的猎物选择：最近的 scent → 离它最近的生物（排除自己、同类、尸体）。
+     * 查询：scope 产出候选集合，where 过滤，order 排序，limit 截取。
+     * <ul>
+     *   <li>不写 limit：返回 List&lt;Entity&gt;（可能为空）；</li>
+     *   <li>limit = 1：返回 Entity 或 null；</li>
+     *   <li>limit &gt; 1：返回 List&lt;Entity&gt;。</li>
+     * </ul>
      */
-    private Entity smellPrey(World world, Entity actor) {
-        Entity space = world.locationOf(actor).orElse(null);
-        if (space == null || !world.hasGrid(space)) return null;
+    private Object evalQuery(World world, EvalContext outer, AiCatalog.Query query) {
+        Object scopeValue = evaluator.eval(query.scope(), outer);
+        Map<Integer, Entity> unique = new LinkedHashMap<>();
+        collectEntities(scopeValue, unique);
 
-        double radius = actor.attr("smell_radius", 10.0);
-
-        Entity scent = null;
-        Cell scentCell = null;
-        double bestScent = Double.MAX_VALUE;
-        for (Entity other : world.descendants(space)) {
-            if (!Boolean.TRUE.equals(other.attr("scent"))) continue;
-            double distance = world.distance(actor, other);
-            if (distance < 0 || distance > radius) continue;
-            if (distance < bestScent) {
-                bestScent = distance;
-                scent = other;
-                scentCell = world.cellOf(other).orElse(null);
+        List<Entity> filtered = new ArrayList<>();
+        for (Entity candidate : unique.values()) {
+            EvalContext candidateCtx = outer.withVariables(Map.of("it", candidate));
+            if (evaluator.evalBool(query.where(), candidateCtx)) {
+                filtered.add(candidate);
             }
         }
-        if (scent == null || scentCell == null) return null;
 
-        Entity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Entity other : world.descendants(space)) {
-            if (other.id() == actor.id()) continue;
-            if (!other.hasAttr("hp") || other.hasAttr("dead")) continue;
-            if (concealed(world, other)) continue;
-            if (Objects.equals(other.prototype(), actor.prototype())) continue;
+        List<Entity> ordered;
+        if (query.order() == null) {
+            ordered = filtered;
+            ordered.sort(Comparator.comparingInt(Entity::id));
+        } else {
+            List<OrderedEntity> scored = new ArrayList<>(filtered.size());
+            for (Entity candidate : filtered) {
+                EvalContext candidateCtx = outer.withVariables(Map.of("it", candidate));
+                Object evaluated = evaluator.eval(query.order(), candidateCtx);
+                if (!(evaluated instanceof Number n)) {
+                    throw new ExprException("查询 order 必须求值为数值", 0);
+                }
+                scored.add(new OrderedEntity(candidate, n.doubleValue()));
+            }
+            scored.sort(Comparator.comparingDouble(OrderedEntity::score)
+                    .thenComparingInt(o -> o.entity().id()));
+            ordered = new ArrayList<>(scored.size());
+            for (OrderedEntity item : scored) ordered.add(item.entity());
+        }
 
-            Cell cell = world.cellOf(other).orElse(null);
-            if (cell == null) continue;
+        if (query.limit() == null) {
+            return List.copyOf(ordered);
+        }
+        if (query.limit() == 1) {
+            return ordered.isEmpty() ? null : ordered.get(0);
+        }
+        int end = Math.min(query.limit(), ordered.size());
+        return List.copyOf(ordered.subList(0, end));
+    }
 
-            double distance = Math.max(Math.abs(cell.x() - scentCell.x()),
-                    Math.abs(cell.y() - scentCell.y()));
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = other;
+    private record OrderedEntity(Entity entity, double score) {}
+
+    private static void collectEntities(Object scope, Map<Integer, Entity> out) {
+        if (scope == null) return;
+        if (scope instanceof Entity entity) {
+            out.putIfAbsent(entity.id(), entity);
+            return;
+        }
+        if (scope instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                if (item == null) continue;
+                if (!(item instanceof Entity entity)) {
+                    throw new ExprException("查询 scope 必须返回实体或实体集合，实际包含 "
+                            + item.getClass().getSimpleName(), 0);
+                }
+                out.putIfAbsent(entity.id(), entity);
+            }
+            return;
+        }
+        throw new ExprException("查询 scope 必须返回实体或实体集合，实际是 "
+                + scope.getClass().getSimpleName(), 0);
+    }
+
+    // ---------------- 意图模板 ----------------
+
+    private Intent instantiate(World world, Entity actor, IntentParser.Parsed parsed,
+                               Map<String, Object> bindings) {
+        ActionDef def = parsed.action();
+        Map<String, Object> slots = new LinkedHashMap<>();
+        if (parsed.theme() != null) {
+            Object value = resolveArg(world, def.theme(), parsed.theme(), bindings);
+            if (value != null) {
+                slots.put("theme", value);
+            } else if (def.theme().required()) {
+                throw new ExprException("动作 " + def.key() + " 的主题为空", 0);
             }
         }
-        return best;
-    }
-
-    /** 警惕区域内的目标：锚点 11×11（距离 ≤ 5）内最近的 human / animal。 */
-    private Entity areaNearest(World world, Entity actor) {
-        Entity space = world.locationOf(actor).orElse(null);
-        Cell center = alertCenter(actor);
-        if (space == null || center == null) return null;
-
-        Entity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Entity other : world.descendants(space)) {
-            if (other.id() == actor.id()) continue;
-            if (!other.hasAttr("hp") || other.hasAttr("dead")) continue;
-            if (concealed(world, other)) continue;
-
-            String faction = String.valueOf(other.attr("faction"));
-            if (!"human".equals(faction) && !"animal".equals(faction)) continue;
-
-            Cell cell = world.cellOf(other).orElse(null);
-            if (cell == null) continue;
-            if (Math.max(Math.abs(cell.x() - center.x()), Math.abs(cell.y() - center.y())) > 5) {
-                continue;
-            }
-
-            double distance = world.distance(actor, other);
-            if (distance >= 0 && distance < bestDistance) {
-                bestDistance = distance;
-                best = other;
+        for (Map.Entry<String, IntentParser.Arg> entry : parsed.roles().entrySet()) {
+            ActionDef.Slot slot = def.role(entry.getKey());
+            Object value = resolveArg(world, slot, entry.getValue(), bindings);
+            if (value != null) {
+                slots.put(entry.getKey(), value);
+            } else if (slot.required()) {
+                throw new ExprException("动作 " + def.key() + " 的 " + entry.getKey() + " 为空", 0);
             }
         }
-        return best;
+        Integer amount = resolveAmount(parsed.quantity(), bindings);
+        if (amount == null && def.quantity() == ActionDef.QuantityMode.REQUIRED) {
+            throw new ExprException("动作 " + def.key() + " 缺少数量", 0);
+        }
+        return def.createIntent(actor, slots, amount);
     }
 
-    private static Cell alertCenter(Entity actor) {
-        Object x = actor.attr("alert_x");
-        Object y = actor.attr("alert_y");
-        if (!(x instanceof Number nx) || !(y instanceof Number ny)) return null;
-        return new Cell(nx.intValue(), ny.intValue());
+    private Object resolveArg(World world, ActionDef.Slot slot, IntentParser.Arg arg,
+                              Map<String, Object> bindings) {
+        Object raw;
+        boolean variable = arg.variable();
+        if (variable) {
+            if (!bindings.containsKey(arg.raw())) {
+                throw new ExprException("未绑定变量: $" + arg.raw(), 0);
+            }
+            raw = bindings.get(arg.raw());
+            if (raw == null) return null;
+        } else {
+            raw = arg.raw();
+        }
+
+        if (slot.type() == ActionDef.ValueType.TEXT) {
+            if (!(raw instanceof String s)) {
+                throw new ExprException("文本参数期望字符串，实际是 " + typeName(raw), 0);
+            }
+            return s;
+        }
+        if (slot.type() == ActionDef.ValueType.DIRECTION) {
+            if (!(raw instanceof String s)) {
+                throw new ExprException("方向参数期望字符串，实际是 " + typeName(raw), 0);
+            }
+            return s;
+        }
+
+        Entity entity;
+        if (variable) {
+            if (!(raw instanceof Entity e)) {
+                throw new ExprException("实体参数期望实体，实际是 " + typeName(raw), 0);
+            }
+            entity = e;
+        } else {
+            entity = resolveLiteralEntity(world, String.valueOf(raw));
+        }
+
+        boolean accepted = switch (slot.type()) {
+            case ITEM -> Stacks.isItemLike(entity);
+            case CONTAINER -> Containers.isContainer(entity) && !Stacks.isStack(entity);
+            case CREATURE -> entity.hasAttr("hp");
+            case ENTITY -> true;
+            default -> true;
+        };
+        if (!accepted) {
+            throw new ExprException("目标 " + entity.name() + " 类型不匹配: " + slot.type(), 0);
+        }
+        return entity;
     }
 
-    /** 躲在"树洞"槽里：AI 看不见，也不能隔着洞打。 */
-    private static boolean concealed(World world, Entity entity) {
-        Entity parent = world.parentOf(entity).orElse(null);
-        return parent != null
-                && Boolean.TRUE.equals(parent.attr("slot"))
-                && "树洞".equals(parent.attr("slot_name"));
+    private Entity resolveLiteralEntity(World world, String name) {
+        List<Entity> found = world.findByName(name).stream()
+                .filter(e -> !Containers.isIntrinsic(e))
+                .filter(e -> !Stacks.isStackChild(world, e))
+                .toList();
+        if (found.isEmpty()) {
+            throw new ExprException("找不到实体: " + name, 0);
+        }
+        if (found.size() > 1) {
+            throw new ExprException("实体名有歧义: " + name, 0);
+        }
+        return found.get(0);
+    }
+
+    private Integer resolveAmount(IntentParser.Arg arg, Map<String, Object> bindings) {
+        if (arg == null) return null;
+        if (!arg.variable()) {
+            try {
+                int literal = Integer.parseInt(arg.raw().trim());
+                if (literal <= 0) {
+                    throw new ExprException("数量必须是正整数", 0);
+                }
+                return literal;
+            } catch (NumberFormatException ex) {
+                throw new ExprException("数量必须是正整数，实际是 " + arg.raw(), 0, ex);
+            }
+        }
+
+        if (!bindings.containsKey(arg.raw())) {
+            throw new ExprException("未绑定变量: $" + arg.raw(), 0);
+        }
+        Object raw = bindings.get(arg.raw());
+        if (raw == null) return null;
+        if (!(raw instanceof Number n)) {
+            throw new ExprException("数量期望数值，实际是 " + typeName(raw), 0);
+        }
+        double value = n.doubleValue();
+        int amount = n.intValue();
+        if (amount <= 0 || Math.abs(value - amount) > 1e-9) {
+            throw new ExprException("数量必须是正整数", 0);
+        }
+        return amount;
+    }
+
+    private static String typeName(Object value) {
+        if (value == null) return "null";
+        if (value instanceof Number) return "数值";
+        if (value instanceof Boolean) return "布尔";
+        if (value instanceof String) return "字符串";
+        if (value instanceof Entity) return "实体";
+        return value.getClass().getSimpleName();
     }
 }

@@ -4,6 +4,7 @@ import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Change;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.content.catalog.LabelCatalog;
+import com.textrpg.core.model.world.Stacks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -79,7 +80,7 @@ public final class ChangeRenderer {
     }
 
     private static String label(Entity entity) {
-        return entity == null ? "?" : entity.name();
+        return entity == null ? "?" : Stacks.displayName(entity);
     }
 
     /** 目的地：空间名 +（如果有网格）格坐标。 */

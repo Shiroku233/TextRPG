@@ -10,6 +10,8 @@ import com.textrpg.core.component.Entity;
 import com.textrpg.core.component.Intent;
 import com.textrpg.core.content.catalog.ActionCatalog;
 import com.textrpg.core.model.action.ActionDef;
+import com.textrpg.core.model.action.IntentParser;
+import com.textrpg.core.model.world.Stacks;
 import com.textrpg.core.content.catalog.AiCatalog;
 import com.textrpg.core.content.catalog.GoalCatalog;
 import com.textrpg.core.content.catalog.LootCatalog;
@@ -18,7 +20,6 @@ import com.textrpg.core.expr.ExprEvaluator;
 import com.textrpg.core.model.capability.CapabilitySet;
 import com.textrpg.core.content.load.BodyContainers;
 import com.textrpg.core.content.load.InstanceLoader;
-import com.textrpg.core.model.action.ItemMode;
 import com.textrpg.core.content.catalog.LabelCatalog;
 import com.textrpg.core.content.catalog.SymbolCatalog;
 import com.textrpg.core.content.catalog.StatusCatalog;
@@ -64,6 +65,9 @@ public final class Session {
 
     /** 气味实体在"有源"时每次推进都续到这个时长；源没了就让它自然到期。 */
     private static final int SCENT_SECONDS = 100;
+
+    /** 标记：这个存档/世界已经做过一次堆叠初始整理；之后显式拆堆不会被读档合并。 */
+    private static final String STACK_LAYOUT_ATTR = "stack_layout_v1";
 
     /** 八方向：dx, dy。格子原点在左上，y 向下。 */
     private static final Map<String, int[]> DIRECTIONS = Map.of(
@@ -302,6 +306,21 @@ public final class Session {
         }
         migrateLegacyContainers(fresh);
 
+        try {
+            boolean layoutReady = Boolean.TRUE.equals(freshPlayer.attr(STACK_LAYOUT_ATTR));
+            if (!layoutReady) {
+                // 旧存档没有堆叠体：只整理散落物品；如果已有堆叠体则视为
+                // 已完成整理，保留显式拆堆后的散落单件。
+                if (!Stacks.hasAnyStack(fresh)) {
+                    Stacks.groupLooseItems(fresh);
+                }
+                fresh.setEntityAttr(freshPlayer, STACK_LAYOUT_ATTR, true);
+            }
+            Stacks.validate(fresh);
+        } catch (IllegalArgumentException ex) {
+            throw new SaveException("存档堆叠数据损坏: " + ex.getMessage(), ex);
+        }
+
         List<Rule> rules = RuleLoader.loadSet(RULES_RESOURCE);
         actions.requireKnown(rules.stream().map(Rule::action).distinct().toList());
 
@@ -382,7 +401,7 @@ public final class Session {
 
     /**
      * 旧存档允许名字里带 "-"（例如 "哥布林-尸体"）。
-     * "-" 现在是"物品-目标"的分隔符，所以读档时把旧名字迁移掉：
+     * 名字规则仍保留“基础名不含 ASCII 连字符”，所以读档时把旧名字迁移掉：
      * "-尸体" → "（尸体）"，其余 "-" → 全角 "－"。
      */
     private static String migrateLegacyName(String name) {
@@ -405,6 +424,12 @@ public final class Session {
 
         Entity freshPlayer = freshWorld.findByPrototype("player").stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("世界里没有 prototype=player 的实体"));
+
+        // 初始化时把散落的可堆叠物品整理成堆叠体；此后只做针对性整理，
+        // 显式拆出来的堆叠关系不会被下一次读档或动作合并。
+        Stacks.groupLooseItems(freshWorld);
+        Stacks.validate(freshWorld);
+        freshWorld.setEntityAttr(freshPlayer, STACK_LAYOUT_ATTR, true);
 
         // 加载期不会走"移动"这条路径，所以在场状态要单独补一次。
         primeTerrainStatuses(freshWorld, freshWorld.locationOf(freshPlayer).orElse(null));
@@ -482,39 +507,60 @@ public final class Session {
             return hint("你已经倒下了");
         }
 
-        String[] parts = line.split("\\s+");
+        IntentParser.Parsed parsed;
+        try {
+            parsed = IntentParser.parse(actions, line, false);
+        } catch (IntentParser.CommandSyntaxException ex) {
+            return hint(ex.getMessage());
+        }
+        ActionDef def = parsed.action();
 
-        ActionDef def = actions.find(parts[0]).orElse(null);
-        if (def == null) {
-            return hint("未知动作: " + parts[0] + "（可用: " + actions.keys() + "）");
+        // inspect 是开发者模式能力：没有 dev_mode 时先拒绝，不解析目标。
+        if ("inspect".equals(def.key())
+                && !Boolean.TRUE.equals(player.attr("dev_mode"))) {
+            return hint("条件不满足");
         }
 
-        // look 是只读的感知命令：它不产生任何 Change，所以不走规则管线。
-        // rename 要带一个自由文本（新名字），Intent 没有装它的位置 ——
-        // 为一个命令扩 Intent 不值得，所以也在这一层处理，但改变仍经 Applicator。
+        Map<String, Object> values;
+        Integer amount;
+        try {
+            values = resolveParsed(def, parsed);
+            amount = resolveQuantity(parsed.quantity());
+            validateAmount(def, values, amount);
+        } catch (PlayerInputException ex) {
+            return hint(ex.getMessage());
+        }
+
+        // look / inspect 是只读观察，不产生世界变化。
         if ("look".equals(def.key())) {
-            return withTime(new ArrayList<>(look(parts)), def);
+            Entity target = (Entity) values.get("theme");
+            List<String> lines;
+            if (target == null) {
+                lines = lookAround();
+            } else {
+                int view = player.attr("view_range", 6.0).intValue();
+                double distance = world.distance(player, target);
+                if (distance >= 0 && distance > view) {
+                    lines = hint("太远了（视距 " + view + "）");
+                } else {
+                    lines = describe(target);
+                }
+            }
+            return withTime(new ArrayList<>(lines), def);
         }
         if ("inspect".equals(def.key())) {
-            if (!Boolean.TRUE.equals(player.attr("dev_mode"))) {
-                return hint("条件不满足");
-            }
-            return withTime(new ArrayList<>(inspect(parts, Integer.MAX_VALUE)), def);
+            return withTime(new ArrayList<>(describe((Entity) values.get("theme"))), def);
         }
+
+        // 命名和移动仍是执行器层的特殊动作，但入参已经从通用语法解析出来，
+        // 不再在这里拆字符串或猜每个动作的命令形状。
         if ("rename".equals(def.key())) {
-            return withTime(new ArrayList<>(rename(parts, def)), def);
+            return withTime(new ArrayList<>(rename((Entity) values.get("theme"),
+                    (String) values.get("to"))), def);
         }
-
-        boolean combined = def.needsTarget() && def.itemMode() != ItemMode.NONE;
-        int expected = def.tokenCount();
-        int min = (def.itemMode() == ItemMode.OPTIONAL && !combined) ? expected - 1 : expected;
-        if (parts.length < min || parts.length > expected) {
-            return hint("用法: " + def.usage());
-        }
-
-        // 移动改为"预约"：现在只登记目的地与到达时刻，途中 AI 仍按旧位置判断。
         if ("move".equals(def.key())) {
-            int[] direction = DIRECTIONS.get(parts[1]);
+            String directionName = (String) values.get("theme");
+            int[] direction = (directionName == null) ? null : DIRECTIONS.get(directionName);
             if (direction == null) {
                 return hint("方向只能是 北 / 南 / 东 / 西 / 东北 / 西北 / 东南 / 西南");
             }
@@ -532,67 +578,16 @@ public final class Session {
             return lines;
         }
 
-        int index = 1;
-        Entity item = null;
-        Entity target = null;
-
-        if (combined) {
-            // 物品和目标合成一个词：物品-目标。名字禁止含 "-"，所以分隔明确。
-            String spec = parts[1];
-            String itemName = null;
-            String targetName = spec;
-
-            if (def.itemMode() == ItemMode.OPTIONAL
-                    && (!spec.contains("-") || !world.findByName(spec).isEmpty())) {
-                // 不带物品，只写目标；旧存档里带 "-" 的完整名也优先按目标处理
-            } else {
-                int dash = spec.indexOf('-');
-                if (dash <= 0 || dash == spec.length() - 1) {
-                    return hint("用法: " + def.usage());
-                }
-                itemName = spec.substring(0, dash);
-                targetName = spec.substring(dash + 1);
-            }
-
-            if (itemName != null) {
-                Lookup lookup = resolve(itemName, "物品");
-                if (lookup.error() != null) return List.of(lookup.error());
-                item = lookup.entity();
-                if (!isInHand(item)) {
-                    return List.of(item.name() + " 不在你手上");
-                }
-            }
-
-            Lookup lookup = resolve(targetName, "目标");
-            if (lookup.error() != null) return List.of(lookup.error());
-            target = lookup.entity();
-
-            if (def.itemMode() == ItemMode.OPTIONAL && item == null && isInHand(target)) {
-                return hint("用法: " + def.usage() + "（你是不是少写了目标？）");
-            }
-        } else {
-            if (def.itemMode() != ItemMode.NONE) {
-                Lookup lookup = resolve(parts[index++], "物品");
-                if (lookup.error() != null) return List.of(lookup.error());
-                item = lookup.entity();
-                if (!isInHand(item)) {
-                    return List.of(item.name() + " 不在你手上");
-                }
-            }
-            if (def.needsTarget()) {
-                Lookup lookup = resolve(parts[index], "目标");
-                if (lookup.error() != null) return List.of(lookup.error());
-                target = lookup.entity();
-            }
-        }
-
-        // 搜刮是引擎层的便利动作：它需要遍历容器的直接内容物，
-        // 规则表达式没有循环，所以在这里组合 take / bag 的既有规则完成。
+        // 搜刮是引擎层的组合动作：遍历容器的直接内容物，实际转移仍走
+        // take / bag 的规则，所以容量与访问判断只有一份。
         if ("loot".equals(def.key())) {
-            return withTime(new ArrayList<>(lootContainer(target)), def);
+            return withTime(new ArrayList<>(lootContainer((Entity) values.get("theme"))), def);
+        }
+        if ("split".equals(def.key())) {
+            return withTime(new ArrayList<>(splitStack((Entity) values.get("theme"), amount)), def);
         }
 
-        Intent intent = new Intent(player, item, def.key(), target);
+        Intent intent = def.createIntent(player, values, amount);
         return withTime(runIntent(intent, true), def);
     }
 
@@ -906,7 +901,8 @@ public final class Session {
      *               否则"玩家#2.hp -4"看不出是谁打的。
      */
     private List<String> runIntent(Intent intent, boolean reportFailure, String prefix) {
-        HandleResult result = engine.handle(world, intent);
+        StackPrep prep = prepareStacks(intent);
+        HandleResult result = engine.handle(world, prep.intent());
         String head = (prefix == null) ? "" : prefix + " ";
 
         List<String> lines = new ArrayList<>();
@@ -948,7 +944,57 @@ public final class Session {
         for (String line : settleDeaths()) {
             lines.add(head + line);
         }
+
+        // 转移/单件动作执行后做一次针对性整理：成功了在新位置合并，
+        // 失败或被条件挡住时把临时拆出的物品归回原堆叠体。
+        if (prep.mergeTarget() != null) {
+            world.findById(prep.mergeTarget().id())
+                    .ifPresent(entity -> Stacks.mergeEntity(world, entity));
+        }
         return lines;
+    }
+
+    private record StackPrep(Intent intent, Entity mergeTarget) {}
+
+    /**
+     * 在规则匹配前处理堆叠：
+     * <ul>
+     *   <li>带数量的转移动作：按数量拆出临时组，规则只处理这一组；</li>
+     *   <li>单件动作：从堆叠体取 1 件真实物品，规则只看到单件；</li>
+     *   <li>规则执行后由调用方对 mergeTarget 做一次合并整理。</li>
+     * </ul>
+     * 拆堆动作由 Session 的 splitStack 处理，不走规则管线。
+     */
+    private StackPrep prepareStacks(Intent intent) {
+        ActionDef def = actions.find(intent.action()).orElse(null);
+        if (def == null) return new StackPrep(intent, null);
+        String themeParam = def.themeParam();
+        if (themeParam == null) return new StackPrep(intent, null);
+        Object rawTheme = intent.param(themeParam);
+        if (!(rawTheme instanceof Entity theme)) return new StackPrep(intent, null);
+
+        Entity mergeTarget = theme;
+
+        if (def.quantity() != ActionDef.QuantityMode.NONE && !"split".equals(def.key())) {
+            Object rawAmount = intent.arg("amount");
+            if (rawAmount instanceof Number n && Stacks.isStack(theme)) {
+                int amount = n.intValue();
+                int current = Stacks.count(theme);
+                if (amount < current) {
+                    Entity part = Stacks.splitOff(world, theme, amount);
+                    intent = intent.withParam(themeParam, part);
+                    mergeTarget = part;
+                }
+            }
+        }
+
+        if (def.unit() == ActionDef.UnitMode.THEME && Stacks.isStack(theme)) {
+            Entity one = Stacks.extractOne(world, theme);
+            intent = intent.withParam(themeParam, one);
+            mergeTarget = one;
+        }
+
+        return new StackPrep(intent, mergeTarget);
     }
 
     /**
@@ -991,7 +1037,7 @@ public final class Session {
                 // 先说后改：叙述用生前的名字
                 lines.add(TAG_EVENT + " " + entity.name() + " 倒下了");
                 applicator.apply(List.of(
-                        // 名字里不能有 "-"：它现在是"物品-目标"的分隔符
+                        // 名字规则不允许 ASCII 连字符；尸体名沿用全角括号写法
                         new Change.SetName(entity, baseNameOf(entity) + "（尸体）")));
 
                 // 尸体是战利品容器；战利品表的内容直接生成在尸体内部。
@@ -1220,35 +1266,6 @@ public final class Session {
     /** 组成带 dx/dy 的 Intent。 */
     // ---------------- 感知 ----------------
 
-    private List<String> look(String[] parts) {
-        if (parts.length == 1) {
-            return lookAround();
-        }
-        return inspect(parts, player.attr("view_range", 6.0).intValue());
-    }
-
-    /**
-     * look 与 inspect 的唯一区别是距离：look 受视距限制，inspect 不限。
-     * inspect 是开发者调试动作，正常游玩以后会禁用（现在先开放）。
-     */
-    private List<String> inspect(String[] parts, int maxDistance) {
-        if (parts.length != 2) {
-            return hint("用法: look [目标] / inspect <目标>");
-        }
-
-        Lookup lookup = resolve(parts[1], "目标");
-        if (lookup.error() != null) {
-            return List.of(lookup.error());
-        }
-
-        Entity target = lookup.entity();
-        double distance = world.distance(player, target);
-        if (maxDistance != Integer.MAX_VALUE && distance >= 0 && distance > maxDistance) {
-            return hint("太远了（视距 " + maxDistance + "）");
-        }
-        return describe(target);
-    }
-
     private List<String> lookAround() {
         List<String> lines = new ArrayList<>();
 
@@ -1321,6 +1338,9 @@ public final class Session {
     }
 
     private List<String> describe(Entity entity) {
+        if (Stacks.isStack(entity)) {
+            return describeStack(entity);
+        }
         List<String> lines = new ArrayList<>();
         lines.add(entity.name() + "（" + entity.prototype() + "）");
 
@@ -1386,6 +1406,31 @@ public final class Session {
         return lines;
     }
 
+    /** 堆叠体只展示数量和参考物品的可见属性，不把内部真实物品逐件展开。 */
+    private List<String> describeStack(Entity stack) {
+        List<String> lines = new ArrayList<>();
+        List<Entity> children = new ArrayList<>(world.contents(stack));
+        children.sort(java.util.Comparator.comparingInt(Entity::id));
+        Entity first = children.isEmpty() ? null : children.get(0);
+
+        lines.add(Stacks.displayName(stack)
+                + "（" + (first == null ? Stacks.ref(stack) : first.prototype()) + "）");
+        lines.add("  数量: " + Stacks.count(stack));
+        lines.add("  总质量: " + ChangeRenderer.format(Containers.grossMass(world, stack)));
+
+        if (first != null) {
+            List<String> keys = new ArrayList<>(first.attrs().keySet());
+            keys.sort(String::compareTo);
+            for (String key : keys) {
+                if (key.endsWith(World.STATUS_UNTIL_SUFFIX)) continue;
+                if (statuses.isKnown(key) && Boolean.TRUE.equals(first.attr(key))) continue;
+                if (labels.attr(key).equals(key)) continue;
+                lines.add("  " + labels.attr(key) + " = " + ChangeRenderer.format(first.attr(key)));
+            }
+        }
+        return lines;
+    }
+
     private String remaining(Entity entity, String status) {
         Object until = entity.attr(status + World.STATUS_UNTIL_SUFFIX);
         if (!(until instanceof Number n)) return null;
@@ -1396,25 +1441,20 @@ public final class Session {
         return minutes > 0 ? minutes + " 分 " + seconds + " 秒" : seconds + " 秒";
     }
 
-    private List<String> rename(String[] parts, ActionDef def) {
-        if (parts.length != 3) {
-            return hint("用法: " + def.usage());
+    private List<String> rename(Entity entity, String baseName) {
+        if (baseName == null || baseName.isBlank()) {
+            return hint("名字不能为空");
         }
-
-        Lookup lookup = resolve(parts[1], "目标");
-        if (lookup.error() != null) {
-            return List.of(lookup.error());
-        }
-
-        String baseName = parts[2];
         if (baseName.contains("#")) {
             return hint("名字里不能有 #（# 后面是 id，由系统维护）");
         }
         if (baseName.contains("-")) {
-            return hint("名字里不能有 -（- 用来分隔物品与目标）");
+            return hint("名字里不能有 -");
+        }
+        if (baseName.chars().anyMatch(Character::isWhitespace)) {
+            return hint("名字里不能有空格");
         }
 
-        Entity entity = lookup.entity();
         // 对物品/容器要求真正的访问权（不能越过别的活物）；对活体本身沿用"够得着"。
         boolean reachable = Containers.isLiving(entity)
                 ? isReachable(entity)
@@ -1423,7 +1463,15 @@ public final class Session {
             return hint("太远了，够不着");
         }
         String before = entity.name();
-        applicator.apply(List.of(new Change.SetName(entity, baseName)));
+        List<Change> changes = new ArrayList<>();
+        changes.add(new Change.SetName(entity, baseName));
+        if (Stacks.isStack(entity)) {
+            // 堆叠体改名时内部真实物品同步改名，保持同质组的身份一致。
+            for (Entity child : world.contents(entity)) {
+                changes.add(new Change.SetName(child, baseName));
+            }
+        }
+        applicator.apply(changes);
         // 旧名字要在 apply 之前记下来，否则渲染时读到的已经是新名字
         return List.of(before + " 改名为 " + entity.name());
     }
@@ -1441,10 +1489,153 @@ public final class Session {
     }
 
     private static String names(List<Entity> entities) {
-        return entities.stream().map(Entity::name).collect(Collectors.joining("、"));
+        return entities.stream().map(Stacks::displayName).collect(Collectors.joining("、"));
     }
 
     private record Lookup(Entity entity, String error) {}
+
+    private static final class PlayerInputException extends Exception {
+        private PlayerInputException(String message) {
+            super(message);
+        }
+    }
+
+    private Map<String, Object> resolveParsed(ActionDef def, IntentParser.Parsed parsed)
+            throws PlayerInputException {
+        Map<String, Object> values = new LinkedHashMap<>();
+        if (parsed.theme() != null) {
+            values.put("theme", resolveSlot(def, def.theme(), parsed.theme()));
+        }
+        for (Map.Entry<String, IntentParser.Arg> entry : parsed.roles().entrySet()) {
+            ActionDef.Slot slot = def.role(entry.getKey());
+            values.put(entry.getKey(), resolveSlot(def, slot, entry.getValue()));
+        }
+        validateSource(def, values);
+        return values;
+    }
+
+    private void validateSource(ActionDef def, Map<String, Object> values)
+            throws PlayerInputException {
+        if (!def.hasRole("from")) return;
+        if (!(values.get("from") instanceof Entity source)) return;
+        if (!(values.get("theme") instanceof Entity target)) return;
+
+        Entity cursor = target;
+        while (true) {
+            Entity parent = world.parentOf(cursor).orElse(null);
+            if (parent == null) break;
+            if (parent.id() == source.id()) return;
+            cursor = parent;
+        }
+        throw new PlayerInputException(target.name() + " 不在 " + source.name() + " 里");
+    }
+
+    private Object resolveSlot(ActionDef def, ActionDef.Slot slot, IntentParser.Arg arg)
+            throws PlayerInputException {
+        if (arg.variable()) {
+            throw new PlayerInputException("玩家输入不能使用变量");
+        }
+
+        if (slot.type() == ActionDef.ValueType.TEXT) {
+            return arg.raw();
+        }
+        if (slot.type() == ActionDef.ValueType.DIRECTION) {
+            if (arg.quoted() || !DIRECTIONS.containsKey(arg.raw())) {
+                throw new PlayerInputException("方向只能是 北 / 南 / 东 / 西 / 东北 / 西北 / 东南 / 西南");
+            }
+            return arg.raw();
+        }
+
+        if (arg.quoted()) {
+            throw new PlayerInputException("用法: " + def.usage());
+        }
+
+        String what = switch (slot.type()) {
+            case ITEM -> "物品";
+            case CONTAINER -> "容器";
+            case CREATURE, ENTITY -> "目标";
+            default -> "目标";
+        };
+        Lookup lookup = resolve(arg.raw(), what);
+        if (lookup.error() != null) {
+            throw new PlayerInputException(lookup.error());
+        }
+        Entity entity = lookup.entity();
+        boolean accepted = switch (slot.type()) {
+            case ITEM -> Stacks.isItemLike(entity);
+            case CONTAINER -> Containers.isContainer(entity) && !Stacks.isStack(entity);
+            case CREATURE -> entity.hasAttr("hp");
+            case ENTITY -> true;
+            default -> true;
+        };
+        if (!accepted) {
+            throw new PlayerInputException(entity.name() + " 不是" + what);
+        }
+        return entity;
+    }
+
+    private Integer resolveQuantity(IntentParser.Arg arg) throws PlayerInputException {
+        if (arg == null) return null;
+        if (arg.variable()) {
+            throw new PlayerInputException("玩家输入不能使用变量");
+        }
+        int n = Integer.parseInt(arg.raw());
+        if (n <= 0) {
+            throw new PlayerInputException("数量必须是正整数");
+        }
+        return n;
+    }
+
+    private void validateAmount(ActionDef def, Map<String, Object> values, Integer amount)
+            throws PlayerInputException {
+        if (amount == null) return;
+        Object rawTheme = values.get("theme");
+        if (!(rawTheme instanceof Entity entity)) return;
+
+        boolean split = "split".equals(def.key());
+        if (split) {
+            if (!Stacks.isStack(entity)) {
+                throw new PlayerInputException("只能拆分堆叠体");
+            }
+            if (amount >= Stacks.count(entity)) {
+                throw new PlayerInputException("拆分数量必须小于当前数量");
+            }
+            return;
+        }
+
+        if (Stacks.isStack(entity)) {
+            if (amount > Stacks.count(entity)) {
+                throw new PlayerInputException("数量超过现有数量");
+            }
+        } else if (amount != 1) {
+            throw new PlayerInputException("这个物品只有 1 件");
+        }
+    }
+
+    private List<String> splitStack(Entity target, Integer amount) {
+        if (target == null) return hint("找不到要拆的堆叠体");
+        if (!Stacks.isStack(target)) return hint("只能拆分堆叠体");
+        if (amount == null) return hint("拆堆需要指定数量");
+        if (!Containers.canAccess(world, player, target)) return hint("太远了，够不着");
+
+        int current = Stacks.count(target);
+        if (amount <= 0 || amount >= current) {
+            return hint("拆分数量必须大于 0 且小于当前数量");
+        }
+
+        // 玩家手里的堆叠体拆开会多出一个直接内容物，需要额外的件数容量。
+        Entity hand = Containers.handOf(world, player);
+        if (hand != null && Containers.inHand(world, player, target)
+                && "count".equalsIgnoreCase(Containers.capacityMode(hand))
+                && hand.hasAttr("capacity")
+                && Containers.contentsCount(world, hand) + 1 > hand.attr("capacity", 0.0)) {
+            return hint("手部放不下");
+        }
+
+        String label = Stacks.baseName(target);
+        Stacks.splitOff(world, target, amount);
+        return List.of(label + " 拆出了 " + amount + " 件");
+    }
 
     /**
      * 搜刮：把可搜刮容器的直接内容物依次尝试拿在手上、再收进背包。
@@ -1475,7 +1666,8 @@ public final class Session {
             if (hand != null && Containers.canFit(world, hand, child)) {
                 List<String> out = runIntent(
                         new Intent(player, null, "take", child), false);
-                if (Containers.inHand(world, player, child)) {
+                // 合并后原堆叠体可能被销毁；只要它已到手里（或在手里的某个堆中），就算成功。
+                if (isInsideOrGone(world, child, hand)) {
                     lines.addAll(out);
                     ok = true;
                 }
@@ -1485,8 +1677,7 @@ public final class Session {
                 if (bag != null && Containers.canFit(world, bag, child)) {
                     List<String> out = runIntent(
                             new Intent(player, null, "bag", child), false);
-                    if (world.parentOf(child).map(parent -> parent.id() == bag.id())
-                            .orElse(false)) {
+                    if (isInsideOrGone(world, child, bag)) {
                         lines.addAll(out);
                         ok = true;
                     }
@@ -1501,6 +1692,22 @@ public final class Session {
             lines.add(hint("有些东西拿不走，留在了" + container.name()).get(0));
         }
         return lines;
+    }
+
+    /**
+     * 物品是否已经进入 container 的携带链，或在转移合并中作为旧堆叠体被销毁。
+     * 合并会把真实物品重新装进新的堆叠体，旧的包装 id 会消失；对搜刮这种组合动作来说，
+     * “旧包装消失了”同样代表内容物已经转移成功。
+     */
+    private boolean isInsideOrGone(World world, Entity child, Entity container) {
+        if (child == null || container == null) return false;
+        if (world.findById(child.id()).isEmpty()) return true;
+        Entity current = world.parentOf(child).orElse(null);
+        while (current != null) {
+            if (current.id() == container.id()) return true;
+            current = world.parentOf(current).orElse(null);
+        }
+        return false;
     }
 
     /** 够得着：自己、相邻/同格，或在你的携带链里（手、背包、手里的箱子）。 */
@@ -1523,15 +1730,17 @@ public final class Session {
     }
 
     private Lookup resolve(String name, String what) {
-        // 本体容器（手/嘴）属于身体，不是可选中的目标。
+        // 本体容器（手/嘴）属于身体，堆叠体内部真实物品被外层堆叠体代表，
+        // 两者都不是玩家可以直接选中的目标。
         List<Entity> found = world.findByName(name).stream()
                 .filter(entity -> !Containers.isIntrinsic(entity))
+                .filter(entity -> !Stacks.isStackChild(world, entity))
                 .toList();
         if (found.isEmpty()) {
-            return new Lookup(null, TAG_HINT + " 找不到" + what + ": " + name);
+            return new Lookup(null, "找不到" + what + ": " + name);
         }
         if (found.size() > 1) {
-            return new Lookup(null, TAG_HINT + " 有多样东西叫 " + name + "，请说得更具体");
+            return new Lookup(null, "有多样东西叫 " + name + "，请说得更具体");
         }
         return new Lookup(found.get(0), null);
     }

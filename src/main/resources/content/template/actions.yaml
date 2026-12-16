@@ -1,297 +1,403 @@
-# 动作词表：引擎认识哪些动词，以及它们的输入形状与耗时。
+# 动作词表：动作的语义签名。
 #
-# 约束：规则里出现的 action 必须在这里登记，否则启动时报错
-#       （见 Session 的启动校验）。
+# 命令语法是通用的：
+#   动作 + 主题? + from/to/with 角色 + 数量?
 #
-# cost：执行一次消耗多少秒。0 表示不花时间（看、改名）。
-#       将来的"旅行一天"就是 cost: 86400，不需要改引擎。
+# 动作表只声明：
+#   theme.type       主题的类型：entity / item / container / creature / direction / text
+#   theme.required   主题是否必填；不写 theme 表示动作不接受主题
+#   theme.param      主题映射到 Intent 的参数名（item / target / 任意具名参数）
+#   roles            允许的 from / to / with 角色，以及各角色类型、必填、参数名
+#   quantity         none / optional / required，应用在主题上
+#   unit             none / theme；theme 表示单件动作，从主题堆叠体取 1 件执行规则
+#   cost             执行一次消耗多少秒
+#   internal         AI/引擎内部动作，不出现在玩家命令表
+#
+# 规则里出现的 action 必须在这里登记，否则启动时报错。
 
 - key: attack
   label: 攻击
-  needsTarget: true
-  itemMode: OPTIONAL     # 徒手或持械都行
   cost: 5
+  theme:
+    type: creature
+    required: true
+    param: target
+  roles:
+    with:
+      type: item
+      required: false
+      param: item
 
 - key: break
   label: 折断
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  unit: theme
+  theme:
+    type: item
+    required: true
+    param: target
 
 - key: ignite
   label: 点燃
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  unit: theme
+  theme:
+    type: entity
+    required: true
+    param: target
 
 - key: extinguish
   label: 熄灭
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  unit: theme
+  theme:
+    type: entity
+    required: true
+    param: target
 
 - key: look
   label: 查看
-  needsTarget: false     # 有目标看目标，没目标看四周
   cost: 0
+  theme:
+    type: entity
+    required: false
+    param: target
 
-# 检视：和 look 完全一样，只是不限距离（需要开发者模式，见 dev）
 - key: inspect
   label: 检视
-  needsTarget: true
-  itemMode: NONE
   cost: 0
+  theme:
+    type: entity
+    required: true
+    param: target
 
-# 开发者模式：给玩家挂 dev_mode 状态；inspect 需要它
 - key: dev
   label: 开发者模式
-  needsTarget: false
-  itemMode: NONE
   cost: 0
 
 - key: take
   label: 拿起
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: target
+  roles:
+    from:
+      type: container
+      required: false
+      param: from
 
-# 投掷：必须同时给出"扔的是什么"和"扔向谁"。
 - key: throw
   label: 投掷
-  needsTarget: true
-  itemMode: REQUIRED
   cost: 5
+  unit: theme
+  theme:
+    type: item
+    required: true
+    param: item
+  roles:
+    to:
+      type: entity
+      required: true
+      param: target
 
-# 直接塞进背包：等于 take + stow，省一步。
 - key: bag
   label: 从外部放进背包
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: target
 
 - key: drop
   label: 放下
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: target
 
 - key: stow
   label: 收进背包
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: target
 
 - key: hold
   label: 拿在手上
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: target
 
-# 装备：把可装备物品从手部装备到对应装备位。
 - key: equip
   label: 装备
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  theme:
+    type: item
+    required: true
+    param: target
 
-# 卸下：把装备中的物品放回手上。
 - key: unequip
   label: 卸下
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  theme:
+    type: item
+    required: true
+    param: target
 
-# 放入：把手上物品放进一个可达的容器（背包、木箱、尸体等）。
 - key: put
   label: 放入
-  needsTarget: true
-  itemMode: REQUIRED
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: item
+  roles:
+    to:
+      type: container
+      required: true
+      param: target
 
-# 搜刮：把一个可搜刮容器的直接内容物转到手/背包并落地（引擎层便利动作）。
 - key: loot
   label: 搜刮
-  needsTarget: true
-  itemMode: NONE
   cost: 10
+  theme:
+    type: container
+    required: true
+    param: target
 
-# 命名：只改 "#" 之前的部分，id 后缀由系统保留，唯一性不会被破坏。
+- key: split
+  label: 拆分
+  cost: 5
+  quantity: required
+  theme:
+    type: item
+    required: true
+    param: target
+
 - key: rename
   label: 命名
-  needsTarget: true
-  itemMode: NONE
-  extra: 新名字
   cost: 0
+  theme:
+    type: entity
+    required: true
+    param: target
+  roles:
+    to:
+      type: text
+      required: true
+      param: name
 
-# 等待：没有规则，只推进时间。用来让状态到期。
 - key: wait
   label: 等待
-  needsTarget: false
   cost: 60
 
-# 休息：无目标动作的例子。回血有随机波动，且不超过 max_hp。
 - key: rest
   label: 休息
-  needsTarget: false
   cost: 60
 
-# 打碎：能力驱动的动作例子。只认 FRAGILE，不认具体是瓶子还是罐子。
 - key: smash
   label: 打碎
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  unit: theme
+  theme:
+    type: item
+    required: true
+    param: target
 
-# 吃掉：消耗品的第一个例子。吃完实体消失（ENT_DESTROY）。
 - key: eat
   label: 吃掉
-  needsTarget: true
-  itemMode: NONE
   cost: 5
+  unit: theme
+  theme:
+    type: item
+    required: true
+    param: target
 
-# 采集：凭空造一个东西放在脚下（ENT_CREATE 的 at）。
 - key: forage
   label: 采集
-  needsTarget: false
   cost: 30
 
-# 移动：方向不是实体，所以走 extra + Intent.args。
 - key: move
   label: 移动
-  needsTarget: false
-  extra: 方向
   cost: 5
+  theme:
+    type: direction
+    required: true
+    param: direction
 
-# 游荡：AI 用。玩家手动输入也能走一步，但不列进命令表。
 - key: wander
   label: 游荡
-  needsTarget: false
   cost: 5
   internal: true
 
-# 逃跑：AI 用。朝远离目标的方向挪一步。
 - key: flee
   label: 逃跑
-  needsTarget: false
   cost: 5
   internal: true
+  theme:
+    type: creature
+    required: true
+    param: target
 
-# 进门：走到成对的门那里
 - key: enter
   label: 进门
-  needsTarget: true
   cost: 5
+  theme:
+    type: entity
+    required: true
+    param: target
 
-# 放到某处：把手上东西放进地形的槽（墙上挂、树冠放）
 - key: place
   label: 放到
-  needsTarget: true
-  itemMode: REQUIRED
   cost: 5
+  quantity: optional
+  theme:
+    type: item
+    required: true
+    param: item
+  roles:
+    to:
+      type: entity
+      required: true
+      param: target
 
-# 用瓶子接水：必须拿着瓶子，身边有水。
 - key: fill
   label: 接水
-  needsTarget: false
-  itemMode: REQUIRED
   cost: 5
+  theme:
+    type: item
+    required: true
+    param: item
 
-# 钓鱼：必须拿着鱼竿，身边有水。成败由规则里的概率决定。
 - key: fish
   label: 钓鱼
-  needsTarget: false
-  itemMode: REQUIRED
   cost: 60
+  theme:
+    type: item
+    required: true
+    param: item
 
-# 砍：工具必须有斧力；耗时固定 10 秒，斧力只影响伤害
 - key: chop
   label: 砍
-  needsTarget: true
-  itemMode: OPTIONAL
   cost: 10
+  theme:
+    type: entity
+    required: true
+    param: target
+  roles:
+    with:
+      type: item
+      required: false
+      param: item
 
-# 狼的狩猎动作（AI 用，不显示在命令表）
 - key: hunt
   label: 开始狩猎
-  needsTarget: true
-  itemMode: NONE
   cost: 5
   internal: true
+  theme:
+    type: creature
+    required: true
+    param: target
 
 - key: chase
   label: 追击
-  needsTarget: true
-  itemMode: NONE
   cost: 5
   internal: true
+  theme:
+    type: creature
+    required: true
+    param: target
 
 - key: alert
   label: 警觉
-  needsTarget: false
-  itemMode: NONE
   cost: 0
   internal: true
 
 - key: prowl
   label: 徘徊
-  needsTarget: false
-  itemMode: NONE
   cost: 5
   internal: true
 
 - key: rehunt
   label: 重新狩猎
-  needsTarget: true
-  itemMode: NONE
   cost: 0
   internal: true
+  theme:
+    type: creature
+    required: true
+    param: target
 
 - key: end_hunt
   label: 结束狩猎
-  needsTarget: false
-  itemMode: NONE
   cost: 0
   internal: true
+  theme:
+    type: entity
+    required: true
+    param: target
 
 - key: calm_down
   label: 平静下来
-  needsTarget: false
-  itemMode: NONE
   cost: 0
   internal: true
+  theme:
+    type: entity
+    required: true
+    param: target
 
-# 烤：必须拿着食材，身边有足够大的火。
 - key: cook
   label: 烤
-  needsTarget: false
-  itemMode: REQUIRED
   cost: 30
+  unit: theme
+  theme:
+    type: item
+    required: true
+    param: item
 
-# 燃烧的周期动作：由引擎按状态调度，玩家不需要主动输入。
 - key: burn_tick
   label: 燃烧伤害
-  needsTarget: false
   cost: 0
   internal: true
+  theme:
+    type: entity
+    required: true
+    param: target
 
-# 潮湿 / 溺水的周期动作
 - key: wet_tick
   label: 潮湿发作
-  needsTarget: false
   cost: 0
   internal: true
+  theme:
+    type: entity
+    required: true
+    param: target
 
 - key: drown_tick
   label: 溺水伤害
-  needsTarget: false
   cost: 0
   internal: true
+  theme:
+    type: entity
+    required: true
+    param: target
 
-# 燃烧到期：由 statuses.yaml 的 expireAction 调度，不是玩家输入。
 - key: burn_out
   label: 烧完
-  needsTarget: false
   cost: 0
   internal: true
-
-
+  theme:
+    type: entity
+    required: true
+    param: target

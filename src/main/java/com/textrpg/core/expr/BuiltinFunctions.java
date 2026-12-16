@@ -5,12 +5,15 @@ import com.textrpg.core.model.capability.CapabilitySet;
 import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.model.world.Containers;
+import com.textrpg.core.model.world.Stacks;
 import com.textrpg.core.model.world.World;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -137,6 +140,28 @@ public final class BuiltinFunctions {
             case "countProto" -> countProto(name, args, ctx);
             case "countMarked" -> countMarked(name, args, ctx);
             case "slotMass" -> slotMass(name, args, ctx);
+            case "isItemLike" -> {
+                arity(name, args, 1, 1);
+                yield Stacks.isItemLike(Values.entity(args.get(0), name));
+            }
+            case "isStack" -> {
+                arity(name, args, 1, 1);
+                yield Stacks.isStack(Values.entity(args.get(0), name));
+            }
+            case "stackCount" -> {
+                arity(name, args, 1, 1);
+                yield (double) Stacks.groupCount(Values.entity(args.get(0), name));
+            }
+            case "stackRef" -> {
+                arity(name, args, 1, 1);
+                String ref = Stacks.ref(Values.entity(args.get(0), name));
+                yield ref == null ? "" : ref;
+            }
+            case "visible" -> queryVisible(name, args, ctx);
+            case "space" -> querySpace(name, args, ctx);
+            case "contents" -> queryContents(name, args, ctx);
+            case "carried" -> queryCarried(name, args, ctx);
+            case "byId" -> queryById(name, args, ctx);
             case "roll" -> {
                 arity(name, args, 0, 0);
                 yield ctx.random().nextDouble();
@@ -174,7 +199,119 @@ public final class BuiltinFunctions {
         arity("hasCap", args, 2, 2);
         Entity entity = Values.entity(args.get(0), "hasCap");
         String key = Values.str(args.get(1), "hasCap");
-        return ctx.capabilities().has(entity, key);
+        if (ctx.capabilities().has(entity, key)) return true;
+        // 查询的候选实体（$it）不在本次 Intent 的 actor/item/target 里，
+        // 需要按需推导一次能力。
+        CapabilitySet derived = ctx.capabilitiesOf(entity);
+        return derived != null && derived.has(entity, key);
+    }
+
+    // ---------------- 声明式 AI 查询作用域 ----------------
+
+    private static boolean queryHidden(World world, Entity entity) {
+        if (entity == null) return true;
+        if (Containers.isIntrinsic(entity)) return true;
+        if (Stacks.isStackChild(world, entity)) return true;
+        if (Boolean.TRUE.equals(entity.attr("terrain"))) return true;
+        if (Boolean.TRUE.equals(entity.attr("slot"))) return true;
+        return false;
+    }
+
+    private static boolean queryConcealed(World world, Entity entity) {
+        Entity parent = world.parentOf(entity).orElse(null);
+        return parent != null
+                && Boolean.TRUE.equals(parent.attr("slot"))
+                && "树洞".equals(parent.attr("slot_name"));
+    }
+
+    /** visible()：行为者同空间、视距内、可见且不在树洞/容器里的实体。 */
+    private static Object queryVisible(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 0, 0);
+        Entity actor = ctx.intent().actor();
+        if (actor == null) return List.of();
+        Entity space = ctx.world().locationOf(actor).orElse(null);
+        if (space == null || !ctx.world().hasGrid(space)) return List.of();
+
+        double sight = actor.attr("sight_range", 3.0);
+        List<Entity> out = new ArrayList<>();
+        for (Entity other : ctx.world().descendants(space)) {
+            if (other.id() == actor.id()) continue;
+            if (queryHidden(ctx.world(), other)) continue;
+            if (!ctx.world().isOnGround(other)) continue;
+            if (queryConcealed(ctx.world(), other)) continue;
+            double d = ctx.world().distance(actor, other);
+            if (d >= 0 && d <= sight) out.add(other);
+        }
+        return out;
+    }
+
+    /** space()：行为者所在空间内的原始实体集合，由调用者的 where 过滤。 */
+    private static Object querySpace(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 0, 0);
+        Entity actor = ctx.intent().actor();
+        if (actor == null) return List.of();
+        Entity space = ctx.world().locationOf(actor).orElse(null);
+        if (space == null) return List.of();
+
+        List<Entity> out = new ArrayList<>();
+        for (Entity other : ctx.world().descendants(space)) {
+            if (other.id() == actor.id()) continue;
+            if (queryHidden(ctx.world(), other)) continue;
+            out.add(other);
+        }
+        return out;
+    }
+
+    /** contents(e)：容器的直接内容物；堆叠体不暴露内部真实物品。 */
+    private static Object queryContents(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        Entity container = Values.entity(args.get(0), name);
+        if (container == null || Stacks.isStack(container)) return List.of();
+        List<Entity> out = new ArrayList<>();
+        for (Entity child : ctx.world().contents(container)) {
+            if (Containers.isIntrinsic(child)) continue;
+            if (Stacks.isStackChild(ctx.world(), child)) continue;
+            out.add(child);
+        }
+        return out;
+    }
+
+    /** carried(e)：手部容器与已装备背包的直接内容物。 */
+    private static Object queryCarried(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        Entity actor = Values.entity(args.get(0), name);
+        if (actor == null) return List.of();
+
+        Set<Entity> out = new java.util.LinkedHashSet<>();
+        Entity hand = Containers.handOf(ctx.world(), actor);
+        if (hand != null) {
+            if (hand.id() != actor.id()) {
+                for (Entity child : ctx.world().contents(hand)) {
+                    if (!Containers.isIntrinsic(child)) out.add(child);
+                }
+            } else {
+                for (Entity child : ctx.world().contents(actor)) {
+                    if (Stacks.isItemLike(child)) out.add(child);
+                }
+            }
+        }
+        Entity bag = Containers.equippedContainerOf(ctx.world(), actor);
+        if (bag != null) {
+            for (Entity child : ctx.world().contents(bag)) {
+                if (!Containers.isIntrinsic(child)) out.add(child);
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** byId(id)：按 id 取一个可见实体；找不到返回 null。 */
+    private static Object queryById(String name, List<Object> args, EvalContext ctx) {
+        arity(name, args, 1, 1);
+        int id = (int) Values.num(args.get(0), name);
+        Entity entity = ctx.world().findById(id).orElse(null);
+        if (entity == null) return null;
+        if (queryHidden(ctx.world(), entity)) return null;
+        return entity;
     }
 
     private static Object capParam(List<Object> args, EvalContext ctx) {

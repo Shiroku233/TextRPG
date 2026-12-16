@@ -5,6 +5,8 @@ import com.textrpg.core.component.Entity;
 import com.textrpg.core.component.Intent;
 import com.textrpg.core.model.world.World;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.Function;
 
@@ -21,6 +23,8 @@ public final class EvalContext {
     private final Random random;
     private final Entity self;
     private final Function<Entity, CapabilitySet> capabilityLookup;
+    /** 绑定变量与查询候选：$it、AI 的 bind 结果等。 */
+    private final Map<String, Object> variables;
 
     /** 规则求值用：没有 {@code $self}。 */
     public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random) {
@@ -43,12 +47,29 @@ public final class EvalContext {
      */
     public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random,
                        Entity self, Function<Entity, CapabilitySet> capabilityLookup) {
+        this(world, intent, capabilities, random, self, capabilityLookup, Map.of());
+    }
+
+    /** 带绑定变量的版本；查询候选 $it 与 AI bind 结果从这里读取。 */
+    public EvalContext(World world, Intent intent, CapabilitySet capabilities, Random random,
+                       Entity self, Function<Entity, CapabilitySet> capabilityLookup,
+                       Map<String, Object> variables) {
         this.world = world;
         this.intent = intent;
         this.capabilities = capabilities;
         this.random = random;
         this.self = self;
         this.capabilityLookup = capabilityLookup;
+        // 绑定值可能是 null（查询没有结果），不能用 Map.copyOf。
+        this.variables = (variables == null) ? Map.of()
+                : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables));
+    }
+
+    /** 追加一批变量，返回新环境；原环境不变。 */
+    public EvalContext withVariables(Map<String, Object> extra) {
+        Map<String, Object> merged = new LinkedHashMap<>(variables);
+        if (extra != null) merged.putAll(extra);
+        return new EvalContext(world, intent, capabilities, random, self, capabilityLookup, merged);
     }
 
     /** 现推一个实体的能力；没有推导器时返回 null。 */
@@ -68,7 +89,16 @@ public final class EvalContext {
             case "target" -> intent.target();
             case "self" -> self;
             case "world" -> world;
-            default -> throw new ExprException("未知变量: $" + name, 0);
+            default -> {
+                if (variables.containsKey(name)) {
+                    yield variables.get(name);
+                }
+                // 动作签名可以把主题/角色映射成新的具名参数；规则里用 $参数名 读取。
+                if (intent != null && intent.args().containsKey(name)) {
+                    yield intent.args().get(name);
+                }
+                throw new ExprException("未知变量: $" + name, 0);
+            }
         };
     }
 

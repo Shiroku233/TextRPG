@@ -35,7 +35,7 @@ class FireTest {
 
         session.execute("ignite 木棍");
         session.execute("take 火把");
-        session.execute("throw 火把-哥布林");
+        session.execute("throw 火把 to 哥布林");
 
         assertTrue(goblin.hasAttr("burning"), "扔的是烧着的木棍，目标应当烧起来");
         double afterThrow = goblin.attr("hp", 0.0);
@@ -54,7 +54,7 @@ class FireTest {
 
         session.execute("ignite 木棍");
         session.execute("take 火把");
-        session.execute("throw 火把-哥布林");
+        session.execute("throw 火把 to 哥布林");
 
         // 600 秒燃烧 + 10 次周期；先跑完燃烧期，再确认不再掉血
         for (int i = 0; i < 12; i++) {
@@ -122,7 +122,7 @@ class FireTest {
 
         session.execute("ignite 木棍");
         session.execute("take 火把");
-        session.execute("throw 火把-哥布林");
+        session.execute("throw 火把 to 哥布林");
         session.execute("extinguish 哥布林");
 
         double afterExtinguish = goblin.attr("hp", 0.0);

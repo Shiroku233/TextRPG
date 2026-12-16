@@ -33,8 +33,8 @@ class ActionCatalogTest {
         ActionDef attack = catalog().find("attack").orElseThrow();
         ActionDef breakStick = catalog().find("break").orElseThrow();
 
-        assertEquals("attack [物品-]<目标>", attack.usage(), "attack 的物品是可选的");
-        assertEquals("break <目标>", breakStick.usage(), "break 不需要物品");
+        assertEquals("attack <creature> [with <item>]", attack.usage(), "attack 的物品是可选的");
+        assertEquals("break <item>", breakStick.usage(), "break 只需要主题物品");
         assertEquals("攻击", attack.label());
     }
 
@@ -42,9 +42,9 @@ class ActionCatalogTest {
     void helpListsEveryAction() {
         String help = catalog().help();
 
-        assertTrue(help.contains("attack [物品-]<目标>"), help);
-        assertTrue(help.contains("break <目标>"), help);
-        assertTrue(help.contains("ignite <目标>"), help);
+        assertTrue(help.contains("attack <creature> [with <item>]"), help);
+        assertTrue(help.contains("break <item>"), help);
+        assertTrue(help.contains("ignite <entity>"), help);
     }
 
     @Test

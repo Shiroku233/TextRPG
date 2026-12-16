@@ -313,7 +313,7 @@ public class World
             throw new IllegalArgumentException("名字里不能有 #（# 后面是 id，由系统维护）");
         }
         if (baseName.contains("-")) {
-            throw new IllegalArgumentException("名字里不能有 -（- 用来分隔物品与目标）");
+            throw new IllegalArgumentException("名字里不能有 -");
         }
         e.setName(baseName + "#" + e.id());
     }

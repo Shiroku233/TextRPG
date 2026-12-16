@@ -1,0 +1,8 @@
+- prototype: goblin
+  bind:
+    - enemy: "1.0"
+  rules:
+    - id: goblin.bad.shadow
+      bind:
+        - enemy: "2.0"
+      do: "wander"

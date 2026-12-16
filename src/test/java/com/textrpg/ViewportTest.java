@@ -131,7 +131,7 @@ class ViewportTest {
 
         List<Map<String, Object>> commands = list(view, "commands");
 
-        assertTrue(commands.stream().anyMatch(c -> "attack [物品-]<目标>".equals(c.get("usage"))),
+        assertTrue(commands.stream().anyMatch(c -> "attack <creature> [with <item>]".equals(c.get("usage"))),
                 commands.toString());
         assertTrue(commands.stream().anyMatch(c -> "attack".equals(c.get("key"))
                         && "攻击".equals(c.get("label"))),

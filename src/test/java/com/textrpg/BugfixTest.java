@@ -66,7 +66,7 @@ class BugfixTest {
         Entity far = session.world().findByName("老树").get(0);
         String before = far.name();
 
-        List<String> lines = session.execute("rename " + far.name() + " 远处树");
+        List<String> lines = session.execute("rename " + far.name() + " to 远处树");
 
         assertTrue(lines.get(0).contains("太远了"), lines.toString());
         assertEquals(before, far.name(), "够不着的目标不能被改名");
@@ -76,7 +76,7 @@ class BugfixTest {
     void oldTwoTokenItemTargetSyntaxIsRejected() {
         List<String> lines = new Session(false).execute("attack 匕首 哥布林");
 
-        assertEquals(List.of("[提示] 用法: attack [物品-]<目标>"), lines);
+        assertEquals(List.of("[提示] 用法: attack <creature> [with <item>]"), lines);
     }
 
     @Test
@@ -85,7 +85,7 @@ class BugfixTest {
         Entity stick = session.world().findByName("木棍").get(0);
         String before = stick.name();
 
-        List<String> lines = session.execute("rename 木棍 新-名字");
+        List<String> lines = session.execute("rename 木棍 to 新-名字");
 
         assertTrue(lines.get(0).contains("名字里不能有 -"), lines.toString());
         assertEquals(before, stick.name());
@@ -98,9 +98,9 @@ class BugfixTest {
         session.world().move(axe, session.player());
         long before = session.world().now();
 
-        List<String> lines = session.execute("chop 斧头");
+        List<String> lines = session.execute("chop with 斧头");
 
-        assertTrue(lines.get(0).contains("用法: chop [物品-]<目标>"), lines.toString());
+        assertTrue(lines.get(0).contains("用法: chop <entity> [with <item>]"), lines.toString());
         assertEquals(before, session.world().now(), "用法错误不耗时间");
     }
 
@@ -110,7 +110,7 @@ class BugfixTest {
         Entity axe = session.world().findByName("斧头").get(0);
         session.world().move(axe, session.player());
 
-        List<String> lines = session.execute("chop 斧头-哥布林");
+        List<String> lines = session.execute("chop 哥布林 with 斧头");
 
         assertTrue(lines.stream().anyMatch(l -> l.contains("目标不是树")), lines.toString());
     }
@@ -128,7 +128,7 @@ class BugfixTest {
                 .findFirst().orElseThrow();
         double before = tree.attr("chop_hp", 0.0);
 
-        List<String> lines = session.execute("chop 斧头-" + tree.name());
+        List<String> lines = session.execute("chop " + tree.name() + " with 斧头");
 
         assertEquals(List.of("[提示] 条件不满足"), lines);
         assertEquals(before, tree.attr("chop_hp", 0.0), 1e-9, "远处的树不该被砍到");

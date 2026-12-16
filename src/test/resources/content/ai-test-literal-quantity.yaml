@@ -1,0 +1,10 @@
+- prototype: goblin
+  rules:
+    - id: goblin.drop.one
+      bind:
+        - thing:
+            scope: "carried($actor)"
+            where: "isItemLike($it)"
+            limit: 1
+      when: "$thing != null"
+      do: "drop $thing 1"

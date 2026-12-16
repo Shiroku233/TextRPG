@@ -88,7 +88,7 @@ class IdentityTest {
         World world = new World();
         Entity stick = world.createEntity("木棍", "item/stick");
 
-        // - 是"物品-目标"的分隔符，名字里不能出现
+        // 名字规则不允许 ASCII 连字符
         assertThrows(IllegalArgumentException.class, () -> world.rename(stick, "老-伙计"));
     }
 

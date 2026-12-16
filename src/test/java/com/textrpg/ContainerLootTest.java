@@ -174,12 +174,12 @@ class ContainerLootTest {
 
         Entity bag = bagOf(session);
         session.world().setEntityAttr(bag, "capacity", 3.1);
-        List<String> lines = session.execute("put 木箱-背包");
+        List<String> lines = session.execute("put 木箱 to 背包");
         assertEquals(List.of("[叙述] 那里放不下了"), lines,
                 "按递归总质量 3.2 判断，不能只看木箱本身的 3.0");
 
         session.world().setEntityAttr(bag, "capacity", 3.2);
-        lines = session.execute("put 木箱-背包");
+        lines = session.execute("put 木箱 to 背包");
         assertEquals(bag, session.world().parentOf(byName(session, "木箱")).orElse(null),
                 lines.toString());
     }

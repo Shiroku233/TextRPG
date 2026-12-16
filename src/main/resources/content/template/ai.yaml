@@ -1,131 +1,170 @@
-# AI 决策表：每个原型"想做什么"。
+# 声明式 AI 决策配置。
 #
-# 这就是决策层：它只产出 Intent（做什么、对谁），**不负责效果**。
-# 效果永远在 rules/ 里 —— 哥布林打你和打哥布林走同一条 combat.strike.base。
+# 配置只产出 Intent，不负责效果；效果永远在 rules/ 里。
+# 玩家输入和这里生成的意图使用同一套通用语法、动作签名和规则。
 #
-# 字段：
+# 结构：
 #   prototype  原型键（必须与 prototypes.yaml 一致）
-#   goals      从上往下，第一条成立的执行
-#     when     布尔表达式；$actor 是这个生物，$target 是下面解析出的目标
-#     action   产出 Intent 的动词，必须已登记在 actions.yaml
-#     target   nearest = 视野内最近的敌对；none = 不指定目标
+#   bind       可选，配置级共享绑定；按顺序求值，前一个名字对后面可见
+#   rules      从上往下，第一条 when 成立的执行
+#     id       稳定规则标识
+#     bind     可选，规则私有绑定
+#     when     布尔表达式；省略等价于 true
+#     do       意图模板；值可以引用绑定变量
 #
-# ⚠️ target 可能为 null：判断距离前必须先写 `$target != null`。
-#    distance 对"不可比"返回 -1，而 -1 <= 1 为真。
+# 查询对象：
+#   scope    实体集合表达式，例如 visible() / space() / contents($box) / carried($actor)
+#   where    候选过滤表达式，当前候选为 $it（可选）
+#   order    按数值升序排序；相同值按实体 id 升序（可选）
+#   limit    1 返回单个实体/null；省略或大于 1 返回实体集合
+#
+# target 字段已移除；需要目标就自己绑定一个变量。
 
 - prototype: goblin
-  goals:
+  bind:
+    - enemy:
+        scope: "visible()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and attr($it, 'faction') != attr($actor, 'faction')"
+        order: "distance($actor, $it)"
+        limit: 1
+  rules:
     # 残血先跑，比"打到死"更像个活物
-    - when: "attr($actor, 'hp', 0.0) < 4 and $target != null"
-      action: flee
-      target: nearest
-    - when: "$target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 1"
-      action: attack
-      target: nearest
-    - when: "true"
-      action: wander
-      target: none
+    - id: goblin.flee
+      when: "attr($actor, 'hp', 0.0) < 4 and $enemy != null"
+      do: "flee $enemy"
+    - id: goblin.attack
+      when: "$enemy != null and distance($actor, $enemy) >= 0 and distance($actor, $enemy) <= 1"
+      do: "attack $enemy"
+    - id: goblin.wander
+      do: "wander"
 
 # 史莱姆视野只有 1，基本只会乱走
 - prototype: slime
-  goals:
-    - when: "$target != null and distance($actor, $target) <= 1"
-      action: attack
-      target: nearest
-    - when: "true"
-      action: wander
-      target: none
+  bind:
+    - enemy:
+        scope: "visible()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and attr($it, 'faction') != attr($actor, 'faction')"
+        order: "distance($actor, $it)"
+        limit: 1
+  rules:
+    - id: slime.attack
+      when: "$enemy != null and distance($actor, $enemy) >= 0 and distance($actor, $enemy) <= 1"
+      do: "attack $enemy"
+    - id: slime.wander
+      do: "wander"
 
 # 村民：怪物靠近就跑，平时在村里转
 - prototype: villager
-  goals:
-    - when: "$target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 2"
-      action: flee
-      target: nearest
-    - when: "true"
-      action: wander
-      target: none
+  bind:
+    - enemy:
+        scope: "visible()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and attr($it, 'faction') != attr($actor, 'faction')"
+        order: "distance($actor, $it)"
+        limit: 1
+  rules:
+    - id: villager.flee
+      when: "$enemy != null and distance($actor, $enemy) >= 0 and distance($actor, $enemy) <= 2"
+      do: "flee $enemy"
+    - id: villager.wander
+      do: "wander"
 
 # 野兔：谁靠近都跑
 - prototype: rabbit
-  goals:
-    - when: "$target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 3"
-      action: flee
-      target: nearest
-    - when: "true"
-      action: wander
-      target: none
+  bind:
+    - enemy:
+        scope: "visible()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and attr($it, 'faction') != attr($actor, 'faction')"
+        order: "distance($actor, $it)"
+        limit: 1
+  rules:
+    - id: rabbit.flee
+      when: "$enemy != null and distance($actor, $enemy) >= 0 and distance($actor, $enemy) <= 3"
+      do: "flee $enemy"
+    - id: rabbit.wander
+      do: "wander"
 
 # 鹿：视线远，跑得快
 - prototype: deer
-  goals:
-    - when: "$target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 4"
-      action: flee
-      target: nearest
-    - when: "true"
-      action: wander
-      target: none
+  bind:
+    - enemy:
+        scope: "visible()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and attr($it, 'faction') != attr($actor, 'faction')"
+        order: "distance($actor, $it)"
+        limit: 1
+  rules:
+    - id: deer.flee
+      when: "$enemy != null and distance($actor, $enemy) >= 0 and distance($actor, $enemy) <= 4"
+      do: "flee $enemy"
+    - id: deer.wander
+      do: "wander"
 
-# 狼：闻到气味 → 锁定猎物 300 秒 → 失去兴趣 → 远离 → 恢复
-# hunting 中使用 prey（按 prey_id 锁定），普通状态才用 smell_prey。
-# 狼的三态：普通 → 狩猎 → 警惕 → 普通
-# 警惕时只在锚点 11×11 内活动，记得原来的猎物。
+# 狼：普通 → 狩猎（300s）→ 警惕（300s）→ 普通。
+# 行为状态仍在实体属性/状态里，由 rules/ 写入；这里只读。
 - prototype: wolf
-  goals:
+  bind:
+    - prey:
+        scope: "space()"
+        where: "id($it) == attr($actor, 'prey_id', 0.0) and hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and inSlot($it, '树洞') == false"
+        limit: 1
+    - alert_prey:
+        scope: "space()"
+        where: "id($it) == attr($actor, 'prey_id', 0.0) and hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and inSlot($it, '树洞') == false and distanceToCell($it, attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) >= 0 and distanceToCell($it, attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) <= 5"
+        limit: 1
+    - area_target:
+        scope: "space()"
+        where: "hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and inSlot($it, '树洞') == false and (attr($it, 'faction') == 'human' or attr($it, 'faction') == 'animal') and distanceToCell($it, attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) >= 0 and distanceToCell($it, attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) <= 5"
+        order: "distance($actor, $it)"
+        limit: 1
+    - scent:
+        scope: "space()"
+        where: "attr($it, 'scent') == true and distance($actor, $it) >= 0 and distance($actor, $it) <= attr($actor, 'smell_radius', 10)"
+        order: "distance($actor, $it)"
+        limit: 1
+    - smell_prey:
+        scope: "space()"
+        where: "$scent != null and $it != $actor and hasAttr($it, 'hp') and hasAttr($it, 'dead') == false and inSlot($it, '树洞') == false and prototypeOf($it) != prototypeOf($actor) and distance($scent, $it) >= 0"
+        order: "distance($scent, $it)"
+        limit: 1
+  rules:
     # 警惕中：记得的猎物回到 11×11 内且可见 → 重新狩猎
-    - when: "hasAttr($actor, 'alert') and $target != null
-             and distanceToCell($target,
-                 attr($actor, 'alert_x', 0.0), attr($actor, 'alert_y', 0.0)) <= 5"
-      action: rehunt
-      target: prey
+    - id: wolf.rehunt
+      when: "hasAttr($actor, 'alert') and $alert_prey != null"
+      do: "rehunt $alert_prey"
 
     # 警惕中：区域内 human/animal 贴身 → 打
-    - when: "hasAttr($actor, 'alert') and $target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 1"
-      action: attack
-      target: area_nearest
+    - id: wolf.attack.alert
+      when: "hasAttr($actor, 'alert') and $area_target != null and distance($actor, $area_target) >= 0 and distance($actor, $area_target) <= 1"
+      do: "attack $area_target"
 
     # 警惕中：区域内目标 → 追（步长夹在区域里）
-    - when: "hasAttr($actor, 'alert') and $target != null"
-      action: chase
-      target: area_nearest
+    - id: wolf.chase.alert
+      when: "hasAttr($actor, 'alert') and $area_target != null"
+      do: "chase $area_target"
 
     # 警惕中：没目标 → 区域内徘徊
-    - when: "hasAttr($actor, 'alert')"
-      action: prowl
-      target: none
+    - id: wolf.prowl
+      when: "hasAttr($actor, 'alert')"
+      do: "prowl"
 
     # 狩猎中：贴身 → 打
-    - when: "hasAttr($actor, 'hunting') and $target != null
-             and distance($actor, $target) >= 0
-             and distance($actor, $target) <= 1"
-      action: attack
-      target: prey
+    - id: wolf.attack.hunting
+      when: "hasAttr($actor, 'hunting') and $prey != null and distance($actor, $prey) >= 0 and distance($actor, $prey) <= 1"
+      do: "attack $prey"
 
     # 狩猎中：追
-    - when: "hasAttr($actor, 'hunting') and $target != null"
-      action: chase
-      target: prey
+    - id: wolf.chase.hunting
+      when: "hasAttr($actor, 'hunting') and $prey != null"
+      do: "chase $prey"
 
-    # 狩猎中但目标没了（死亡/躲藏/被销毁）→ 转警惕
-    - when: "hasAttr($actor, 'hunting')"
-      action: alert
-      target: none
+    # 狩猎中但目标没了 → 转警惕
+    - id: wolf.alert.hunting
+      when: "hasAttr($actor, 'hunting')"
+      do: "alert"
 
     # 普通：被气味吸引的物种才闻气味
-    - when: "attr($actor, 'scent_attracted', false) == true and $target != null"
-      action: hunt
-      target: smell_prey
+    - id: wolf.hunt
+      when: "attr($actor, 'scent_attracted', false) == true and $smell_prey != null"
+      do: "hunt $smell_prey"
 
-    - when: "true"
-      action: wander
-      target: none
+    - id: wolf.wander
+      do: "wander"

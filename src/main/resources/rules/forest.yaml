@@ -15,6 +15,7 @@
 - id: forest.chop.wood.more
   action: chop
   when: "hasCap($item, 'AXE')
+         and inHand($actor, $item)
          and hasAttr($target, 'chop_hp')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')
@@ -30,6 +31,7 @@
 - id: forest.chop.wood.extra
   action: chop
   when: "hasCap($item, 'AXE')
+         and inHand($actor, $item)
          and hasAttr($target, 'chop_hp')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')
@@ -48,6 +50,7 @@
   action: chop
   exclusive: true
   when: "hasCap($item, 'AXE')
+         and inHand($actor, $item)
          and hasAttr($target, 'chop_hp')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) <= capParam($item, 'AXE', 'power')"
@@ -74,6 +77,7 @@
 - id: forest.chop.hit
   action: chop
   when: "hasCap($item, 'AXE')
+         and inHand($actor, $item)
          and hasAttr($target, 'chop_hp')
          and distance($actor, $target) >= 0 and distance($actor, $target) <= 1
          and attr($target, 'chop_hp', 0.0) > capParam($item, 'AXE', 'power')"

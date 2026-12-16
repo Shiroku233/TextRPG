@@ -45,6 +45,7 @@
 - id: water.fill
   action: fill
   when: "hasCap($item, 'LIQUID_CONTAINER')
+         and inHand($actor, $item)
          and nearbyTerrain($actor, 'terrain/water', 1)"
   effects:
     - op: MODIFY_ATTR
@@ -65,6 +66,7 @@
   action: fish
   exclusive: true
   when: "prototypeOf($item) == 'item/rod' 
+         and inHand($actor, $item)
          and nearbyTerrain($actor, 'terrain/water', 1) 
          and roll() < 0.3"
   effects:
@@ -80,7 +82,7 @@
 - id: water.fish.fail
   action: fish
   exclusive: true
-  when: "prototypeOf($item) == 'item/rod' and nearbyTerrain($actor, 'terrain/water', 1)"
+  when: "prototypeOf($item) == 'item/rod' and inHand($actor, $item) and nearbyTerrain($actor, 'terrain/water', 1)"
   effects:
     - op: NARRATE
       text: 水面平静，鱼没有上钩

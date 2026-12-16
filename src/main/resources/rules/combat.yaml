@@ -10,6 +10,7 @@
 - id: combat.strike.base
   action: attack
   when: "hasCap($target, 'LIVING') 
+         and ($item == null or inHand($actor, $item))
          and hasAttr($target, 'dead') == false
          and inSlot($target, '树洞') == false
          and inSlot($actor, '树洞') == false

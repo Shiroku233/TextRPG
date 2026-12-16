@@ -4,6 +4,7 @@ import com.textrpg.core.component.Cell;
 import com.textrpg.core.component.Change;
 import com.textrpg.core.component.Entity;
 import com.textrpg.core.content.catalog.PrototypeCatalog;
+import com.textrpg.core.model.world.Stacks;
 import com.textrpg.core.model.world.World;
 
 import java.util.List;
@@ -137,6 +138,12 @@ public class Applicator {
 
         if (space != null) {
             world.move(entity, space, cell);
+        }
+
+        // 新生成的可堆叠物品立刻与所在位置的同质组整理；
+        // 这是 ENT_CREATE / 战利品逐个生成后自动成堆的入口。
+        if (Stacks.isStackableLeaf(entity)) {
+            Stacks.mergeEntity(world, entity);
         }
     }
 

@@ -12,6 +12,7 @@ rabbit: "r"
 deer: "D"
 wolf: "W"
 scent: "?"
+stack: "≡"
 
 item/stick: "|"
 item/knife: "/"

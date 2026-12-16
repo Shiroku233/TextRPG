@@ -35,7 +35,7 @@
 # 槽名由地形的 item_slot 决定；槽按需创建。
 - id: item.place
   action: place
-  when: "hasAttr($item, 'mass')
+  when: "isItemLike($item)
          and hasAttr($target, 'item_slot')
          and inHand($actor, $item)
          and distance($actor, $target) >= 0

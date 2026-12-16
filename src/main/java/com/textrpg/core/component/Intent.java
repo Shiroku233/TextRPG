@@ -36,4 +36,33 @@ public record Intent(Entity actor, Entity item, String action, Entity target,
     public Object arg(String name) {
         return args.get(name);
     }
+
+    /**
+     * 按参数名读取：{@code item}/{@code target} 是兼容字段，其余从 args 取。
+     * 动作签名负责把主题和 from/to/with 角色映射到这些参数名。
+     */
+    public Object param(String name) {
+        return switch (name) {
+            case "item" -> item;
+            case "target" -> target;
+            default -> args.get(name);
+        };
+    }
+
+    /** 替换一个具名参数，返回新 Intent；其余参数保持不变。 */
+    public Intent withParam(String name, Object value) {
+        if ("item".equals(name)) {
+            return new Intent(actor, (Entity) value, action, target, args);
+        }
+        if ("target".equals(name)) {
+            return new Intent(actor, item, action, (Entity) value, args);
+        }
+        Map<String, Object> next = new java.util.LinkedHashMap<>(args);
+        if (value == null) {
+            next.remove(name);
+        } else {
+            next.put(name, value);
+        }
+        return new Intent(actor, item, action, target, next);
+    }
 }

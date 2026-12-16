@@ -21,7 +21,7 @@
 # 已被装备的物品不能直接"拿"；要卸下或放下。
 - id: item.take
   action: take
-  when: "hasAttr($target, 'mass')
+  when: "isItemLike($target)
          and canAccess($actor, $target)
          and inHand($actor, $target) == false
          and attr($target, 'equipped', false) == false
@@ -36,7 +36,7 @@
 # 「条件不满足」对玩家没有信息量，所以用一条互斥的规则来解释。
 - id: item.take.full
   action: take
-  when: "hasAttr($target, 'mass')
+  when: "isItemLike($target)
          and canAccess($actor, $target)
          and inHand($actor, $target) == false
          and attr($target, 'equipped', false) == false
@@ -50,7 +50,7 @@
 - id: item.stow
   action: stow
   when: "inHand($actor, $target)
-         and hasAttr($target, 'mass')
+         and isItemLike($target)
          and containerOf($actor) != null
          and canFit(containerOf($actor), $target)"
   effects:
@@ -61,7 +61,7 @@
 - id: item.stow.full
   action: stow
   when: "inHand($actor, $target)
-         and hasAttr($target, 'mass')
+         and isItemLike($target)
          and containerOf($actor) != null
          and canFit(containerOf($actor), $target) == false"
   effects:
@@ -72,6 +72,7 @@
 - id: item.hold
   action: hold
   when: "contains(containerOf($actor), $target)
+         and isItemLike($target)
          and canFit(handOf($actor), $target)"
   effects:
     - op: MOVE
@@ -89,7 +90,7 @@
 # 直接塞进背包：等于 take + stow，省一步。
 - id: item.bag
   action: bag
-  when: "hasAttr($target, 'mass')
+  when: "isItemLike($target)
          and canAccess($actor, $target)
          and attr($target, 'equipped', false) == false
          and containerOf($actor) != null
@@ -102,7 +103,7 @@
 
 - id: item.bag.full
   action: bag
-  when: "hasAttr($target, 'mass')
+  when: "isItemLike($target)
          and canAccess($actor, $target)
          and attr($target, 'equipped', false) == false
          and containerOf($actor) != null
@@ -116,7 +117,7 @@
 # 玩家不在任何地方时 location 为 null，物品会被摘下来。
 - id: item.drop
   action: drop
-  when: "hasAttr($target, 'mass') and inHand($actor, $target)"
+  when: "isItemLike($target) and inHand($actor, $target)"
   effects:
     - op: MOVE
       target: "= $target"
@@ -212,6 +213,7 @@
 - id: item.throw
   action: throw
   when: "hasAttr($item, 'mass') 
+         and inHand($actor, $item)
          and hasAttr($target, 'hp')
          and hasAttr($target, 'dead') == false
          and inSlot($target, '树洞') == false
@@ -238,6 +240,7 @@
 - id: item.throw.burning
   action: throw
   when: "hasAttr($item, 'burning')
+         and inHand($actor, $item)
          and hasAttr($target, 'hp')
          and hasAttr($target, 'dead') == false
          and inSlot($target, '树洞') == false

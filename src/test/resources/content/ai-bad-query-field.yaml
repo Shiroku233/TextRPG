@@ -1,0 +1,8 @@
+- prototype: goblin
+  rules:
+    - id: goblin.bad.query
+      bind:
+        - enemy:
+            from: "visible()"
+            limit: 1
+      do: "wander"

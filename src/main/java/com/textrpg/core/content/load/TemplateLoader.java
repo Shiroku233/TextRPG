@@ -42,13 +42,14 @@ public final class TemplateLoader {
         PrototypeCatalog prototypes = PrototypeCatalog.load(base + "prototypes.yaml");
         LootCatalog loot = LootCatalog.load(base + "loot.yaml");
         loot.validate(prototypes);
+        ActionCatalog actions = ActionCatalog.load(base + "actions.yaml");
         return new Templates(
                 prototypes,
-                ActionCatalog.load(base + "actions.yaml"),
+                actions,
                 StatusCatalog.load(base + "statuses.yaml"),
                 LabelCatalog.load(base + "labels.yaml"),
                 SymbolCatalog.load(base + "symbols.yaml"),
-                AiCatalog.load(base + "ai.yaml"),
+                AiCatalog.load(base + "ai.yaml", actions),
                 CapabilityCatalog.load(base + "capabilities.yaml"),
                 GoalCatalog.load(base + "goals.yaml"),
                 loot);

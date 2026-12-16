@@ -72,9 +72,18 @@
 
 # ---------------- 物品 ----------------
 
+# 堆叠体：内部装着同质真实物品的结构容器。自身无质量，不参与 loot/equip。
+# ref 指向物品原型，count 是真实数量（必须等于内部物品实体数）。
+- key: stack
+  attrs:
+    stack: true
+    container: true
+
 - key: item/stick
   attrs:
     mass: 0.3
+    stackable: true
+    max_stack: 20
     toughness: 4
     ignition_point: 300
     sharpness: 0
@@ -192,6 +201,8 @@
 - key: item/wood
   attrs:
     mass: 1.0
+    stackable: true
+    max_stack: 20
     ignition_point: 200
     burn_power: 3
     burn_name: 柴火
@@ -353,10 +364,14 @@
   attrs:
     mass: 0.1
     nutrition: 1.5
+    stackable: true
+    max_stack: 10
 
 - key: item/stone
   attrs:
     mass: 0.1
+    stackable: true
+    max_stack: 20
 
 # 重的石头：拿得动，扔不动（mass >= 1 触发 HEAVY 能力）
 - key: item/boulder
@@ -387,12 +402,18 @@
   attrs:
     mass: 0.2
     nutrition: 1.5
+    stackable: true
+    max_stack: 10
 
 - key: item/pelt
   attrs:
     mass: 0.1
+    stackable: true
+    max_stack: 20
 
-# 本轮金币只是普通物品，不做叠放/货币系统。
+# 金币目前仍是普通物品，只是已经支持堆叠；不做货币/经济系统。
 - key: item/coin
   attrs:
     mass: 0.01
+    stackable: true
+    max_stack: 999

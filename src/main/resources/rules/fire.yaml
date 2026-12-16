@@ -114,7 +114,7 @@
 # 加一种新食材只要写 raw: true + cook_to，不用改规则。
 - id: fire.cook
   action: cook
-  when: "hasCap($item, 'RAW_FOOD') and heatNear($actor, 1) >= 2"
+  when: "hasCap($item, 'RAW_FOOD') and inHand($actor, $item) and heatNear($actor, 1) >= 2"
   effects:
     - op: ENT_DESTROY
       target: "= $item"
@@ -130,14 +130,14 @@
 # 火不够大：只解释，不消耗食材。
 - id: fire.cook.toosmall
   action: cook
-  when: "hasCap($item, 'RAW_FOOD') and heatNear($actor, 1) < 2"
+  when: "hasCap($item, 'RAW_FOOD') and inHand($actor, $item) and heatNear($actor, 1) < 2"
   effects:
     - op: NARRATE
       text: 火太小了，烤不熟
 
 - id: fire.cook.wrong
   action: cook
-  when: "hasCap($item, 'RAW_FOOD') == false"
+  when: "hasCap($item, 'RAW_FOOD') == false and inHand($actor, $item)"
   effects:
     - op: NARRATE
       text: 这东西没法烤

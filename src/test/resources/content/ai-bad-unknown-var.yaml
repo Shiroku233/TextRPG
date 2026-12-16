@@ -1,0 +1,5 @@
+- prototype: goblin
+  rules:
+    - id: goblin.bad.var
+      when: "$target != null"
+      do: "wander"

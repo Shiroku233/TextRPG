@@ -55,7 +55,7 @@ class ChopTest {
             Entity axe = giveAxe(session, power);
             long before = session.world().now();
 
-            session.execute("chop " + axe.name() + "-" + tree(session).name());
+            session.execute("chop " + tree(session).name() + " with " + axe.name());
 
             assertEquals(10L, session.world().now() - before,
                     "斧力 " + power + " 不该改变耗时");
@@ -68,7 +68,7 @@ class ChopTest {
             Session session = sessionWithTree();
             Entity axe = giveAxe(session, c[0]);
 
-            session.execute("chop " + axe.name() + "-" + tree(session).name());
+            session.execute("chop " + tree(session).name() + " with " + axe.name());
 
             assertEquals(c[1], tree(session).attr("chop_hp", 0.0), 1e-9,
                     "斧力 " + c[0] + " 应当扣掉这么多耐久");
@@ -90,7 +90,7 @@ class ChopTest {
         Entity apple = world.createEntity("苹果", "item/apple");
         world.move(apple, world.slotOf(tree, "树冠"));
 
-        session.execute("chop " + axe.name() + "-" + tree.name());
+        session.execute("chop " + tree.name() + " with " + axe.name());
 
         assertTrue(world.findById(tree.id()).isEmpty(), "树应当消失");
         assertTrue(world.terrainAt(space, new Cell(11, 10))
@@ -102,8 +102,8 @@ class ChopTest {
         assertEquals(new Cell(11, 10), world.cellOf(session.player()).orElseThrow());
         assertEquals(space, world.parentOf(apple).orElseThrow(), "树冠的苹果要掉到地上");
 
-        long wood = world.contents(space).stream()
-                .filter(e -> "item/wood".equals(e.prototype()))
+        // 木头现在可能被整理成堆叠体：按真实木头物品数（含堆叠体内部）统计。
+        long wood = world.findByPrototype("item/wood").stream()
                 .filter(e -> world.cellOf(e).orElse(null).equals(new Cell(11, 10)))
                 .count();
         assertTrue(wood >= 1 && wood <= 3, "木头应当是 1-3 根，实际 " + wood);

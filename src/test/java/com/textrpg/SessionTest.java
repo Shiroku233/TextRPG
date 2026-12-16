@@ -39,14 +39,17 @@ class SessionTest {
                 world.locationOf(session.player()).orElseThrow();
         world.move(session.player(), space, new com.textrpg.core.component.Cell(4, 10));
 
+        Entity chest = world.findByName("木箱").get(0);
         session.execute("take 木箱");
 
-        Entity apple = world.findByPrototype("item/apple").get(0);
-        List<String> lines = session.execute("take " + apple.name());
+        Entity appleStack = world.contents(chest).stream()
+                .filter(com.textrpg.core.model.world.Stacks::isStack)
+                .findFirst().orElseThrow();
+        List<String> lines = session.execute("take " + appleStack.name());
 
         assertEquals(com.textrpg.core.model.world.Containers.handOf(world, session.player()),
-                world.parentOf(apple).orElse(null),
-                "抱着箱子也要能拿出里面的苹果：" + lines);
+                world.parentOf(appleStack).orElse(null),
+                "抱着箱子也要能拿出里面的苹果堆：" + lines);
     }
 
     @Test
@@ -85,7 +88,7 @@ class SessionTest {
 
     @Test
     void wrongArityShowsUsageFromCatalog() {
-        assertEquals(List.of("[提示] 用法: attack [物品-]<目标>"), new Session().execute("attack"));
+        assertEquals(List.of("[提示] 用法: attack <creature> [with <item>]"), new Session().execute("attack"));
     }
 
     @Test
@@ -94,7 +97,7 @@ class SessionTest {
         session.execute("take 匕首");
 
         // 徒手 6；持匕首：base 4 + edge 2，中间一行解释"为什么更疼"
-        List<String> lines = session.execute("attack 匕首-哥布林");
+        List<String> lines = session.execute("attack 哥布林 with 匕首");
 
         assertEquals(3, lines.size(), lines.toString());
         assertTrue(lines.get(0).contains("哥布林#"), lines.toString());
@@ -109,7 +112,7 @@ class SessionTest {
         session.execute("take 木棍");
 
         // 木棍 sharpness=0，不产生 EDGE，等同徒手，也没有解释行
-        List<String> lines = session.execute("attack 木棍-哥布林");
+        List<String> lines = session.execute("attack 哥布林 with 木棍");
 
         assertEquals(1, lines.size(), "不该有锋利加成行：" + lines);
         assertTrue(lines.get(0).endsWith("→ 6"), lines.toString());
@@ -120,8 +123,8 @@ class SessionTest {
         Session session = new Session();
         Entity dagger = session.world().findByName("匕首").get(0);
 
-        assertEquals(List.of(dagger.name() + " 不在你手上"),
-                session.execute("attack 匕首-哥布林"));
+        assertEquals(List.of("[提示] 条件不满足"),
+                session.execute("attack 哥布林 with 匕首"));
     }
 
     @Test
@@ -130,14 +133,14 @@ class SessionTest {
         session.execute("take 匕首");
         session.execute("stow 匕首");
 
-        List<String> lines = session.execute("attack 匕首-哥布林");
+        List<String> lines = session.execute("attack 哥布林 with 匕首");
 
-        assertTrue(lines.get(0).contains("不在你手上"), lines.toString());
+        assertTrue(lines.get(0).contains("条件不满足"), lines.toString());
     }
 
     @Test
     void renameWithoutNewNameShowsUsage() {
-        assertEquals(List.of("[提示] 用法: rename <目标> <新名字>"),
+        assertEquals(List.of("[提示] 动作 rename 缺少 to；用法: rename <entity> to <text>"),
                 new Session().execute("rename 木棍"));
     }
 
@@ -222,7 +225,7 @@ class SessionTest {
 
     @Test
     void missingItemIsReported() {
-        assertEquals(List.of("[提示] 找不到物品: 不存在"), new Session().execute("attack 不存在-哥布林"));
+        assertEquals(List.of("[提示] 找不到物品: 不存在"), new Session().execute("attack 哥布林 with 不存在"));
     }
 
     @Test
@@ -351,7 +354,7 @@ class SessionTest {
         Session session = new Session();
         Entity stick = session.world().findByName("木棍").get(0);
 
-        List<String> lines = session.execute("rename 木棍 老伙计");
+        List<String> lines = session.execute("rename 木棍 to 老伙计");
 
         assertTrue(lines.get(0).contains("改名为"), lines.toString());
         assertEquals("老伙计#" + stick.id(), stick.name());
